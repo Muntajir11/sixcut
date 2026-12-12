@@ -1,0 +1,16 @@
+{
+  "name": "sixcut",
+  "version": "0.1.0",
+  "description": "One raw video in, six platform-ready posts out. A local-first publishing engine for YouTube, Facebook and Instagram.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "bin": { "sixcut": "server.mjs" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=22" },
+  "optionalDependencies": {
+    "@anthropic-ai/sdk": "^1.20.0"
+  }
+}

@@ -1,0 +1,612 @@
+// Sixcut browser app. Plain modules, no build step, no third-party requests.
+
+const ICONS = {
+  film: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 10h4M3 14h4M17 10h4M17 14h4"/>',
+  queue: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  settings: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  file: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4.5-2.5z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  play: '<path d="M7 5l12 7-12 7z"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  back: '<path d="M15 6l-6 6 6 6"/>',
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  open: '<path d="M14 5h5v5M19 5l-8 8M11 7H6v11h11v-5"/>',
+  chevron: '<path d="M9 6l6 6-6 6"/>',
+  in: '<path d="M9 5H6v14h3M12 12h8M16 8l4 4-4 4"/>',
+  out: '<path d="M15 5h3v14h-3M4 12h8M8 8l4 4-4 4"/>',
+};
+const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+
+// --- tiny helpers ---
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs ?? {})) {
+    if (v === false || v == null) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'html') el.innerHTML = v;
+    else if (k in el && k !== 'list') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid);
+  return el;
+}
+const $ = (sel, root = document) => root.querySelector(sel);
+
+async function api(method, url, body) {
+  const res = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || `Request failed (${res.status})`);
+  return json;
+}
+function toast(message, bad = false) {
+  const el = h('div', { className: bad ? 'bad' : '' }, message);
+  $('#toast').append(el);
+  setTimeout(() => el.remove(), bad ? 7000 : 3500);
+}
+const guard = (fn) => async (...args) => { try { return await fn(...args); } catch (e) { toast(e.message, true); } };
+
+/** Seconds as timecode: 0:42.7, 12:05.0, 1:02:03 */
+function tc(sec, tenths = true) {
+  sec = Math.max(0, Number(sec) || 0);
+  const hrs = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (hrs) return `${hrs}:${String(m).padStart(2, '0')}:${String(Math.floor(s)).padStart(2, '0')}`;
+  return `${m}:${(tenths ? s.toFixed(1) : String(Math.floor(s))).padStart(tenths ? 4 : 2, '0')}`;
+}
+function parseTc(text) {
+  const parts = String(text).trim().split(':').map(Number);
+  if (!parts.length || parts.some(Number.isNaN)) return null;
+  return parts.reduce((total, n) => total * 60 + n, 0);
+}
+const size = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`);
+const when = (ms) => new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const localInput = (ms) => { const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
+
+// --- state ---
+let state = null;
+let project = null;       // the open video, when on its page
+let stamp = '';           // last rendered snapshot, to skip re-rendering when nothing changed
+const view = $('#view');
+
+async function refresh() {
+  state = await api('GET', '/api/state');
+  renderSidebar();
+}
+
+let sideStamp = '';
+function renderSidebar() {
+  const here = location.hash.split('/')[1] || '';
+  // Redraw only on change, so keyboard focus in the sidebar is not lost on every poll.
+  const snapshot = JSON.stringify([here, state.folders, state.projects.length, state.posts.map((p) => p.status)]);
+  if (snapshot === sideStamp) return;
+  sideStamp = snapshot;
+  const active = state.posts.filter((p) => ['queued', 'uploading'].includes(p.status)).length;
+  const item = (href, name, label, count) => h('a', { className: 'nav-item', href, 'aria-current': (here === href.split('/')[1] || (href === '#/' && here === 'video')) ? 'page' : null, html: icon(name) },
+    h('span', { className: 'label' }, label), count ? h('span', { className: 'count mono' }, String(count)) : null);
+  $('#nav').replaceChildren(item('#/', 'film', 'Videos', state.projects.length), item('#/queue', 'queue', 'Queue', active), item('#/settings', 'settings', 'Settings'));
+  $('#folders').replaceChildren(
+    ...state.folders.map((f) => h('div', { className: 'nav-item', title: `${f.path}\n${AUTOPILOT[f.autopilot]}`, html: icon('folder') },
+      h('span', { className: 'label' }, f.path.split(/[\\/]/).filter(Boolean).pop() || f.path),
+      h('button', { className: 'btn quiet icon-only count', 'aria-label': `Stop watching ${f.path}`, html: icon('x'), onclick: guard(async () => { await api('DELETE', `/api/folders/${f.id}`); await refresh(); }) }))),
+    h('button', { className: 'nav-item', html: icon('plus'), onclick: () => picker('folder') }, h('span', { className: 'label' }, 'Watch a folder')));
+}
+
+const AUTOPILOT = {
+  render: 'Prepare new videos: analyse and render',
+  publish: 'Prepare and publish new videos',
+  off: 'Only add new videos to the library',
+};
+
+// --- router ---
+const routes = { '': videosView, video: projectView, queue: queueView, settings: settingsView };
+async function route() {
+  const [, name = '', id] = location.hash.split('?')[0].split('/');
+  project = null;
+  stamp = '';
+  await refresh();
+  await (routes[name] ?? videosView)(id);
+  view.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', guard(route));
+
+// Poll while the tab is visible. Views decide what, if anything, to redraw.
+let offline = false;
+setInterval(async () => {
+  if (document.hidden || !state) return;
+  try {
+    await refresh();
+    const name = location.hash.split('?')[0].split('/')[1] || '';
+    if (name === '') videosView();
+    else if (name === 'queue') queueView();
+    else if (name === 'video' && project) await pollProject();
+    if (offline) toast('Connected again');
+    offline = false;
+  } catch {
+    // Say it once, not every two seconds.
+    if (!offline) toast('Sixcut has stopped running on this computer. Start it again to carry on.', true);
+    offline = true;
+  }
+}, 2000);
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#modal').replaceChildren(); });
+
+// --- videos ---
+function projectStatus(p) {
+  if (p.status === 'error') return ['bad', 'Could not read this file'];
+  if (p.status !== 'ready') return ['busy', 'Analysing'];
+  const done = p.outputs.filter((s) => s === 'done').length;
+  if (p.outputs.some((s) => s === 'rendering' || s === 'pending')) return ['busy', `Rendering ${done} of ${p.outputs.length}`];
+  if (p.outputs.some((s) => s === 'error')) return ['bad', 'A render failed'];
+  return done ? ['good', `${done} files ready`] : ['', 'Ready to render'];
+}
+
+function videosView() {
+  const snapshot = JSON.stringify(state.projects);
+  if (snapshot === stamp) return;
+  stamp = snapshot;
+  const head = h('div', { className: 'page-head' }, h('h1', {}, 'Videos'),
+    h('button', { className: 'btn', html: icon('folder'), onclick: () => picker('folder') }, 'Watch a folder'),
+    h('button', { className: 'btn primary', html: icon('plus'), onclick: () => picker('file') }, 'Add video'));
+  if (!state.projects.length) {
+    const fig = (w, ht, label, clip) => h('figure', {}, h('div', { className: `frame${clip ? ' clip' : ''}`, style: `width:${w}px;height:${ht}px` }), h('figcaption', {}, label));
+    view.replaceChildren(head, h('div', { className: 'drop' },
+      h('div', {},
+        h('h2', {}, 'Drop a raw video here'),
+        h('p', {}, 'Sixcut cuts it into a full video and short clips, fits each one to YouTube, Facebook and Instagram, and publishes them for you. Or point it at the folder you record into and it picks up every new video by itself.'),
+        h('div', { className: 'row wrap' },
+          h('button', { className: 'btn primary', html: icon('plus'), onclick: () => picker('file') }, 'Add video'),
+          h('button', { className: 'btn', html: icon('folder'), onclick: () => picker('folder') }, 'Watch a folder'))),
+      h('div', { className: 'six', 'aria-hidden': 'true' },
+        fig(96, 54, 'YouTube'), fig(96, 54, 'Facebook'), fig(64, 80, 'Instagram'),
+        fig(45, 80, 'Short', true), fig(45, 80, 'Reel', true), fig(45, 80, 'Reel', true))));
+    return;
+  }
+  view.replaceChildren(head, h('div', { className: 'card table-card' }, h('table', {},
+    h('thead', {}, h('tr', {}, h('th', {}), h('th', {}, 'Video'), h('th', { className: 'num' }, 'Length'), h('th', { className: 'num' }, 'Clips'), h('th', {}, 'Status'), h('th', {}, 'Added'))),
+    h('tbody', {}, state.projects.map((p) => {
+      const [tone, text] = projectStatus(p);
+      return h('tr', { className: 'link', tabIndex: 0, onclick: () => { location.hash = `#/video/${p.id}`; }, onkeydown: (e) => { if (e.key === 'Enter') location.hash = `#/video/${p.id}`; } },
+        h('td', { className: 'tight' }, p.status === 'ready' ? h('img', { className: 'thumb', src: `/api/projects/${p.id}/thumb`, alt: '', loading: 'lazy' }) : h('div', { className: 'thumb' })),
+        h('td', { className: 'ellipsis' }, p.title || p.name),
+        h('td', { className: 'num mono tight' }, p.duration ? tc(p.duration, false) : ''),
+        h('td', { className: 'num mono tight' }, String(p.clips)),
+        h('td', { className: 'tight' }, h('span', { className: `status ${tone}` }, text)),
+        h('td', { className: 'tight dim' }, when(p.createdAt)));
+    })))));
+}
+
+// Drag a file anywhere onto the window to add it.
+let dragDepth = 0;
+window.addEventListener('dragenter', (e) => { if (e.dataTransfer?.types.includes('Files')) { dragDepth++; document.body.classList.add('dragging'); } });
+window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', guard(async (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  document.body.classList.remove('dragging');
+  for (const file of e.dataTransfer.files) {
+    toast(`Adding ${file.name}`);
+    const res = await fetch(`/api/upload?name=${encodeURIComponent(file.name)}`, { method: 'PUT', body: file });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error);
+  }
+  stamp = '';
+  if ((location.hash.split('/')[1] || '') === '') { await refresh(); videosView(); } else location.hash = '#/';
+}));
+
+// --- file and folder picker (the server lists the disk; a browser cannot see real paths) ---
+async function picker(mode) {
+  let autopilot = 'render';
+  const close = () => $('#modal').replaceChildren();
+  const show = guard(async (dir) => {
+    const list = await api('GET', `/api/fs?dir=${encodeURIComponent(dir)}`);
+    const entry = (name, label, onclick) => h('button', { className: 'nav-item', html: icon(name), onclick }, h('span', { className: 'label' }, label));
+    const rows = [
+      list.parent !== null ? entry('up', 'Up one level', () => show(list.parent)) : null,
+      ...list.dirs.map((d) => entry('folder', d.name, () => show(d.path))),
+      ...(mode === 'file' ? list.files.map((f) => entry('file', f.name, guard(async () => {
+        const p = await api('POST', '/api/projects', { path: f.path });
+        close();
+        location.hash = `#/video/${p.id}`;
+      }))) : []),
+    ];
+    const videos = list.files.length;
+    $('#modal').replaceChildren(h('div', { className: 'overlay', onclick: (e) => { if (e.target.classList.contains('overlay')) close(); } },
+      h('div', { className: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': mode === 'file' ? 'Add video' : 'Watch a folder' },
+        h('header', {},
+          h('div', { className: 'row' }, h('h2', { className: 'grow' }, mode === 'file' ? 'Add a video from this computer' : 'Choose a folder to watch'),
+            h('button', { className: 'btn quiet icon-only', 'aria-label': 'Close', html: icon('x'), onclick: close })),
+          h('div', { className: 'mono dim' }, list.dir || 'This computer')),
+        h('div', { className: 'list' }, rows.filter(Boolean).length ? rows : h('p', { className: 'muted', style: 'padding:8px' }, 'Nothing here')),
+        mode === 'folder' && list.dir ? h('footer', {},
+          h('label', { className: 'field' }, h('span', {}, 'When a new video appears in this folder'),
+            h('select', { onchange: (e) => { autopilot = e.target.value; } }, Object.entries(AUTOPILOT).map(([v, label]) => h('option', { value: v, selected: v === autopilot }, label)))),
+          h('p', { className: 'hint', style: 'margin:-4px 0 12px' }, `${videos} video${videos === 1 ? '' : 's'} here now. Videos already in the folder join your library but are not rendered or published until you ask.`),
+          h('button', { className: 'btn primary block', onclick: guard(async () => {
+            await api('POST', '/api/folders', { path: list.dir, autopilot });
+            close();
+            toast('Watching this folder');
+            location.hash === '#/' ? route() : (location.hash = '#/');
+          }) }, 'Watch this folder')) : null)));
+  });
+  await show('');
+}
+
+// --- one video ---
+async function projectView(id) {
+  project = await api('GET', `/api/projects/${id}`).catch(() => null);
+  if (!project) { location.hash = '#/'; return; }
+  drawProject();
+}
+
+const patch = guard(async (body) => {
+  const fresh = await api('PATCH', `/api/projects/${project.id}`, body);
+  Object.assign(project, fresh);
+});
+
+function drawProject() {
+  const p = project;
+  const head = h('div', { className: 'page-head' },
+    h('a', { className: 'back', href: '#/', html: icon('back') }, 'Videos'),
+    h('h1', {}, p.meta.title || p.name),
+    h('button', { className: 'btn quiet', html: icon('trash'), onclick: guard(async () => {
+      if (!confirm('Remove this video from Sixcut? Rendered files are deleted. Your original video file is not touched.')) return;
+      await api('DELETE', `/api/projects/${p.id}`);
+      location.hash = '#/';
+    }) }, 'Remove'));
+  if (p.status !== 'ready') {
+    view.replaceChildren(head, h('div', { className: 'card' }, p.status === 'error'
+      ? [h('p', { className: 'error-text' }, p.error), h('p', { className: 'hint mono' }, p.source)]
+      : [h('span', { className: 'status busy' }, 'Analysing the video and finding clips'), h('p', { className: 'hint mono' }, p.source)]));
+    return;
+  }
+
+  const video = h('video', { className: 'player', src: `/api/projects/${p.id}/source`, controls: true, preload: 'metadata', poster: `/api/projects/${p.id}/thumb` });
+  let stopAt = null;
+  video.addEventListener('timeupdate', () => {
+    $('.playhead', view).style.left = `${(video.currentTime / p.info.duration) * 100}%`;
+    if (stopAt !== null && video.currentTime >= stopAt) { video.pause(); stopAt = null; }
+  });
+  const playClip = (c) => { video.currentTime = c.start; stopAt = c.end; video.play(); };
+
+  const timeline = h('div', { className: 'timeline', title: 'Click to move the playhead', onclick: (e) => {
+    const box = timeline.getBoundingClientRect();
+    video.currentTime = ((e.clientX - box.left) / box.width) * p.info.duration;
+  } }, h('canvas', {}), h('div', { className: 'ranges' }), h('div', { className: 'playhead', style: 'left:0' }));
+
+  const clipsBox = h('div', {});
+  const saveClips = async () => { await patch({ clips: p.clips }); drawClips(); };
+  function drawClips() {
+    $('.ranges', timeline).replaceChildren(...p.clips.map((c, i) => h('div', { className: 'range', style: `left:${(c.start / p.info.duration) * 100}%;width:${((c.end - c.start) / p.info.duration) * 100}%` }, h('b', {}, String(i + 1)))));
+    const timeInput = (c, key) => h('input', { type: 'text', className: 'time-in', value: tc(c[key]), 'aria-label': key === 'start' ? 'Clip start' : 'Clip end', onchange: (e) => {
+      const v = parseTc(e.target.value);
+      if (v === null) { e.target.value = tc(c[key]); return; }
+      c[key] = v;
+      saveClips();
+    } });
+    const setTo = (c, key) => () => { c[key] = Math.round(video.currentTime * 10) / 10; saveClips(); };
+    clipsBox.replaceChildren(p.clips.length ? h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Clip'), h('th', {}, 'Start'), h('th', {}, 'End'), h('th', { className: 'num' }, 'Length'), h('th', {}, 'Title for this clip'), h('th', {}))),
+      h('tbody', {}, p.clips.map((c, i) => h('tr', {},
+        h('td', { className: 'tight mono' }, String(i + 1)),
+        h('td', { className: 'tight' }, h('div', { className: 'row' }, timeInput(c, 'start'), h('button', { className: 'btn quiet icon-only', title: 'Start at the playhead', 'aria-label': 'Start at the playhead', html: icon('in'), onclick: setTo(c, 'start') }))),
+        h('td', { className: 'tight' }, h('div', { className: 'row' }, timeInput(c, 'end'), h('button', { className: 'btn quiet icon-only', title: 'End at the playhead', 'aria-label': 'End at the playhead', html: icon('out'), onclick: setTo(c, 'end') }))),
+        h('td', { className: 'tight num mono' }, tc(c.end - c.start)),
+        h('td', {}, h('input', { type: 'text', value: c.title, placeholder: p.meta.title, 'aria-label': 'Clip title', onchange: (e) => { c.title = e.target.value; saveClips(); } })),
+        h('td', { className: 'tight' }, h('div', { className: 'row' },
+          h('button', { className: 'btn quiet icon-only', title: 'Play this clip', 'aria-label': 'Play this clip', html: icon('play'), onclick: () => playClip(c) }),
+          h('button', { className: 'btn quiet icon-only', title: 'Delete this clip', 'aria-label': 'Delete this clip', html: icon('trash'), onclick: () => { p.clips = p.clips.filter((x) => x !== c); saveClips(); } })))))))
+      : h('p', { className: 'muted' }, 'No clips yet. Short formats need at least one clip.'));
+  }
+
+  const main = h('div', {},
+    h('div', { className: 'card' }, video, timeline,
+      h('div', { className: 'row', style: 'margin-top:8px' },
+        h('span', { className: 'mono dim grow' }, `${tc(p.info.duration)}  ·  ${p.info.width}×${p.info.height}  ·  ${Math.round(p.info.fps)} fps`),
+        h('span', { className: 'mono muted ellipsis', style: 'max-width:50%', title: p.source }, p.source))),
+    h('div', { className: 'card' },
+      h('div', { className: 'card-head' }, h('h2', {}, 'Clips for Shorts and Reels'),
+        h('span', { className: 'row' },
+          h('button', { className: 'btn quiet', onclick: guard(async () => {
+            if (p.clips.length && !confirm('Replace the current clips with fresh suggestions?')) return;
+            await api('POST', `/api/projects/${p.id}/analyze`);
+            await projectView(p.id);
+          }) }, 'Suggest again'),
+          h('button', { className: 'btn', html: icon('plus'), onclick: () => {
+            const start = Math.min(Math.round(video.currentTime * 10) / 10, Math.max(0, p.info.duration - 3));
+            p.clips.push({ id: '', title: '', start, end: Math.min(start + 30, p.info.duration) });
+            saveClips();
+          } }, 'Add clip at playhead'))),
+      clipsBox),
+    h('div', { className: 'card' }, h('div', { className: 'card-head' }, h('h2', {}, 'Files'),
+      h('span', {}, h('button', { className: 'btn quiet', html: icon('open'), onclick: guard(() => api('POST', `/api/projects/${p.id}/reveal`)) }, 'Open folder'))),
+    h('div', { id: 'outputs' })),
+    h('div', { className: 'card' }, h('h2', {}, 'Posts'), h('div', { id: 'posts' })));
+
+  view.replaceChildren(head, h('div', { className: 'project' }, main, sidePanel()));
+  drawClips();
+  drawWave($('canvas', timeline), p.wave);
+  stamp = '';
+  drawOutputs();
+}
+
+function drawWave(canvas, wave) {
+  const ratio = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth * ratio;
+  const ht = canvas.clientHeight * ratio;
+  canvas.width = w;
+  canvas.height = ht;
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#4a4a4f';
+  if (!wave.length) return;
+  const top = Math.max(...wave);
+  const bar = w / wave.length;
+  wave.forEach((db, i) => {
+    // 50 dB of range, loudest sample at full height
+    const level = Math.max(0.03, 1 - (top - db) / 50);
+    const len = level * ht * 0.9;
+    g.fillRect(i * bar, (ht - len) / 2, Math.max(1, bar - ratio), len);
+  });
+}
+
+function sidePanel() {
+  const p = project;
+  const c = state.connections;
+  const metaField = (key, el) => { el.addEventListener('change', () => patch({ meta: { [key]: key === 'tags' ? el.value.split(',').map((t) => t.trim()).filter(Boolean) : el.value } })); return el; };
+  const title = metaField('title', h('input', { type: 'text', value: p.meta.title, maxLength: 100 }));
+  const description = metaField('description', h('textarea', { rows: 5, value: p.meta.description }));
+  const tags = metaField('tags', h('input', { type: 'text', value: p.meta.tags.join(', ') }));
+  const pro = state.settings.license.valid;
+
+  const suggestBtn = h('button', { className: 'btn', disabled: !pro, onclick: guard(async () => {
+    suggestBtn.disabled = true;
+    suggestBtn.textContent = 'Reading the transcript';
+    try {
+      const s = await api('POST', `/api/projects/${p.id}/suggest`, { notes: description.value });
+      p.clips.forEach((clip, i) => { if (s.shortTitles[i]) clip.title = s.shortTitles[i]; });
+      await patch({ clips: p.clips, meta: { title: s.title, description: s.description, tags: s.tags, overrides: { ...p.meta.overrides, instagram_video: { ...p.meta.overrides.instagram_video, description: s.instagramCaption }, instagram_reel: { ...p.meta.overrides.instagram_reel, description: s.instagramCaption } } } });
+      drawProject();
+      toast('Suggestions filled in. Edit anything you like.');
+    } finally { suggestBtn.disabled = false; suggestBtn.textContent = 'Suggest from transcript'; }
+  }) }, 'Suggest from transcript');
+
+  const option = (key, choices) => h('select', { onchange: (e) => patch({ options: { [key]: e.target.value } }) }, Object.entries(choices).map(([v, label]) => h('option', { value: v, selected: p.options[key] === v }, label)));
+  const toggle = (key, label) => h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: p.options[key], onchange: (e) => patch({ options: { [key]: e.target.checked } }) }), label);
+
+  const targetRow = (id) => {
+    const t = state.targets[id];
+    const prof = state.profiles[t.profile];
+    const scale = 18 / Math.max(prof.w, prof.h);
+    const live = c[t.platform];
+    const over = p.meta.overrides[id] ?? {};
+    const setOver = (key) => (e) => { const overrides = { ...p.meta.overrides, [id]: { ...p.meta.overrides[id], [key]: e.target.value } }; patch({ meta: { overrides } }); };
+    const box = h('div', { className: 'override', hidden: !(over.title || over.description) },
+      t.kind === 'full' ? h('label', { className: 'field' }, h('span', {}, `Title on ${t.name}`), h('input', { type: 'text', value: over.title ?? '', placeholder: 'Same as above', onchange: setOver('title') })) : null,
+      h('label', { className: 'field' }, h('span', {}, `Description on ${t.name}`), h('textarea', { rows: 3, value: over.description ?? '', placeholder: 'Same as above', onchange: setOver('description') })));
+    const row = h('div', { className: `target${p.targets[id] ? ' on' : ''}` },
+      h('span', { className: 'glyph', style: `width:${Math.round(prof.w * scale)}px;height:${Math.round(prof.h * scale)}px`, title: prof.label }),
+      h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: p.targets[id], onchange: (e) => { row.classList.toggle('on', e.target.checked); patch({ targets: { [id]: e.target.checked } }); } }), t.name),
+      live ? h('span', { className: 'muted mono' }, t.kind === 'clip' ? 'per clip' : 'full') : h('a', { className: 'muted', href: '#/settings' }, 'Connect'),
+      h('button', { className: 'btn quiet icon-only', title: 'Different text for this platform', 'aria-label': `Different text for ${t.name}`, html: icon('chevron'), onclick: () => { box.hidden = !box.hidden; } }));
+    return [row, box];
+  };
+
+  const schedule = h('input', { type: 'datetime-local', min: localInput(Date.now()), 'aria-label': 'Publish time' });
+  const publishBtn = h('button', { className: 'btn primary grow' }, 'Publish now');
+  schedule.addEventListener('input', () => { publishBtn.textContent = schedule.value ? 'Schedule' : 'Publish now'; });
+  publishBtn.addEventListener('click', guard(async () => {
+    const res = await api('POST', `/api/projects/${p.id}/publish`, { scheduledAt: schedule.value ? new Date(schedule.value).toISOString() : null });
+    if (res.created.length) toast(`${res.created.length} post${res.created.length === 1 ? '' : 's'} ${schedule.value ? 'scheduled' : 'queued'}`);
+    const notConnected = res.skipped.filter((s) => s.reason.includes('not connected'));
+    if (!res.created.length) toast(notConnected.length ? 'Connect a platform in Settings first. You can still render the files and upload them by hand.' : 'Everything here is already queued or published', true);
+    await pollProject(true);
+  }));
+
+  return h('aside', {},
+    h('div', { className: 'card' },
+      h('h2', {}, 'Details'),
+      h('label', { className: 'field' }, h('span', {}, 'Title'), title),
+      h('label', { className: 'field' }, h('span', {}, 'Description'), description),
+      h('label', { className: 'field' }, h('span', {}, 'Tags, separated by commas'), tags),
+      h('div', { className: 'row' }, suggestBtn, pro ? null : h('a', { className: 'pro', href: '#/settings', title: 'Part of Sixcut Pro' }, 'Pro'))),
+    h('div', { className: 'card' },
+      h('h2', {}, 'Format'),
+      h('label', { className: 'field' }, h('span', {}, 'When the shape does not match'), option('reframe', { blur: 'Keep the whole picture, blur the edges', crop: 'Crop to fill the frame' })),
+      h('label', { className: 'field' }, h('span', {}, 'Burned-in captions'), option('captions', { clips: 'On short clips', all: 'On everything', off: 'Off' })),
+      toggle('normalize', 'Even out loudness'),
+      toggle('trimSilence', 'Cut long silences')),
+    h('div', { className: 'card' },
+      h('h2', {}, 'Publish to'),
+      Object.keys(state.targets).map(targetRow),
+      h('div', { className: 'sep' }),
+      h('label', { className: 'field' }, h('span', {}, 'YouTube visibility'),
+        h('select', { onchange: (e) => patch({ meta: { privacy: e.target.value } }) }, ['public', 'unlisted', 'private'].map((v) => h('option', { value: v, selected: p.meta.privacy === v }, v[0].toUpperCase() + v.slice(1))))),
+      h('label', { className: 'field' }, h('span', {}, 'Publish time, or leave empty for now'), schedule),
+      h('div', { className: 'row' },
+        h('button', { className: 'btn', onclick: guard(async () => { await api('POST', `/api/projects/${p.id}/render`); await pollProject(true); }) }, 'Render files'),
+        publishBtn),
+      h('p', { className: 'hint' }, 'Scheduled posts go out while Sixcut is running on this computer.')));
+}
+
+function drawOutputs() {
+  const p = project;
+  // Full-length files first, then clips in timeline order.
+  const order = (o) => (o.clipId === 'full' ? -1 : p.clips.findIndex((c) => c.id === o.clipId));
+  const outs = Object.values(p.outputs).sort((x, y) => order(x) - order(y));
+  const snapshot = JSON.stringify([outs.map((o) => [o.key, o.status, o.sig, o.error, o.stage]), p.posts.map((x) => [x.id, x.status, x.url, x.error, x.scheduledAt])]);
+  if (snapshot !== stamp) {
+    stamp = snapshot;
+    const users = (o) => Object.entries(state.targets).filter(([id, t]) => p.targets[id] && t.profile === o.profile && (t.kind === 'full') === (o.clipId === 'full')).map(([, t]) => t.name).join(', ');
+    $('#outputs').replaceChildren(outs.length ? h('div', { className: 'outputs' }, outs.map((o) => {
+      const prof = state.profiles[o.profile];
+      const clipNo = p.clips.findIndex((c) => c.id === o.clipId) + 1;
+      const ratio = `${prof.w > prof.h ? 'width' : 'height'}:100%;aspect-ratio:${prof.w}/${prof.h}`;
+      return h('div', { className: 'output' },
+        h('div', { className: 'stage' }, o.status === 'done'
+          ? h('video', { src: `/api/projects/${p.id}/output/${o.key}?v=${o.renderedAt}`, controls: true, preload: 'metadata', style: ratio })
+          : h('div', { className: 'ph', style: ratio }, o.status === 'error' ? 'Failed' : prof.label)),
+        h('div', { className: 'name' }, h('span', {}, o.clipId === 'full' ? 'Full video' : `Clip ${clipNo}`), h('span', { className: 'mono muted' }, prof.label)),
+        o.status === 'done' ? h('div', { className: 'mono muted' }, `${tc(o.duration)}  ·  ${size(o.bytes)}`) : null,
+        o.status === 'error' ? h('div', { className: 'error-text' }, o.error) : null,
+        o.status === 'pending' ? h('div', { className: 'muted' }, 'Waiting to render') : null,
+        o.status === 'rendering' ? [h('div', { className: 'muted', 'data-stage': o.key }, o.stage), h('div', { className: 'bar', style: 'margin-top:8px' }, h('i', { 'data-bar': o.key, style: `transform:scaleX(${o.progress})` }))] : null,
+        h('div', { className: 'hint' }, users(o)));
+    })) : h('p', { className: 'muted' }, 'Nothing rendered yet. Choose where to publish, then render.'));
+    $('#posts').replaceChildren(p.posts.length ? postsTable(p.posts, false) : h('p', { className: 'muted' }, 'Nothing queued for this video yet.'));
+  }
+  for (const o of outs) {
+    const bar = $(`[data-bar="${o.key}"]`);
+    if (bar) bar.style.transform = `scaleX(${o.progress})`;
+  }
+  for (const post of p.posts) {
+    const bar = $(`[data-bar="${post.id}"]`);
+    if (bar) bar.style.transform = `scaleX(${post.progress})`;
+  }
+}
+
+async function pollProject(force) {
+  const fresh = await api('GET', `/api/projects/${project.id}`);
+  const becameReady = project.status !== fresh.status;
+  // Keep what the user is editing; take only what the engine changes.
+  if (becameReady) { project = fresh; drawProject(); return; }
+  project.outputs = fresh.outputs;
+  project.posts = fresh.posts;
+  if (force) stamp = '';
+  if (project.status === 'ready') drawOutputs();
+}
+
+// --- queue ---
+const POST_STATUS = { queued: ['busy', 'Queued'], uploading: ['busy', 'Uploading'], published: ['good', 'Published'], failed: ['bad', 'Failed'], canceled: ['', 'Canceled'] };
+
+function postsTable(posts, withVideo) {
+  const act = (label, method, url, ask) => h('button', { className: 'btn quiet', onclick: guard(async () => { if (ask && !confirm(ask)) return; await api(method, url); stamp = ''; await refresh(); project ? await pollProject(true) : queueView(); }) }, label);
+  return h('table', {},
+    h('thead', {}, h('tr', {}, h('th', {}, 'Where'), h('th', {}, 'Title'), withVideo ? h('th', {}, 'Video') : null, h('th', {}, 'When'), h('th', {}, 'Status'), h('th', {}))),
+    h('tbody', {}, posts.map((post) => {
+      let [tone, text] = POST_STATUS[post.status];
+      if (post.status === 'queued' && post.scheduledAt) text = 'Scheduled';
+      const time = post.publishedAt ?? post.scheduledAt;
+      return h('tr', {},
+        h('td', { className: 'tight' }, post.targetName),
+        h('td', { className: 'ellipsis' }, post.title,
+          post.error ? h('div', { className: 'error-text', style: 'white-space:normal' }, post.error) : null,
+          post.note ? h('div', { className: 'hint' }, post.note) : null,
+          post.status === 'uploading' ? h('div', { className: 'bar', style: 'margin-top:4px' }, h('i', { 'data-bar': post.id, style: `transform:scaleX(${post.progress})` })) : null),
+        withVideo ? h('td', { className: 'tight dim' }, h('a', { href: `#/video/${post.projectId}` }, post.projectName)) : null,
+        h('td', { className: 'tight mono dim' }, time ? when(time) : 'Now'),
+        h('td', { className: 'tight' }, h('span', { className: `status ${tone}` }, text)),
+        h('td', { className: 'tight' }, h('div', { className: 'row' },
+          post.url ? h('a', { className: 'btn quiet', href: post.url, target: '_blank', rel: 'noopener', html: icon('open') }, 'View') : null,
+          post.status === 'failed' || post.status === 'canceled' ? act('Retry', 'POST', `/api/posts/${post.id}/retry`) : null,
+          post.status === 'queued' ? act('Cancel', 'POST', `/api/posts/${post.id}/cancel`) : null,
+          post.status !== 'uploading' && post.status !== 'queued' ? act('Clear', 'DELETE', `/api/posts/${post.id}`, post.status === 'published' ? 'Clear this from the list? Sixcut will forget it was published, so pressing Publish again would post it a second time.' : null) : null)));
+    })));
+}
+
+function queueView() {
+  const snapshot = JSON.stringify(state.posts);
+  if (snapshot === stamp) return;
+  stamp = snapshot;
+  view.replaceChildren(h('div', { className: 'page-head' }, h('h1', {}, 'Queue')),
+    state.posts.length ? h('div', { className: 'card table-card' }, postsTable(state.posts, true))
+      : h('div', { className: 'card' }, h('p', { className: 'dim' }, 'Nothing queued. Open a video and choose Publish, and every post shows up here with its status and link.')));
+}
+
+// --- settings ---
+function settingsView() {
+  const s = state.settings;
+  const error = new URLSearchParams(location.hash.split('?')[1] || '').get('error');
+  if (error) { toast(error, true); history.replaceState(null, '', '#/settings'); }
+  const save = (body, message = 'Saved') => guard(async () => { await api('PATCH', '/api/settings', body()); toast(message); await refresh(); settingsView(); });
+  const secret = (has) => h('input', { type: 'password', placeholder: has ? 'Saved. Type to replace' : '', autocomplete: 'off' });
+  const here = location.origin;
+
+  const gId = h('input', { type: 'text', value: s.google.clientId, autocomplete: 'off' });
+  const gSecret = secret(s.google.hasSecret);
+  const google = h('div', { className: 'card' },
+    h('h2', {}, 'YouTube', h('span', { className: `side status ${s.google.connected ? 'good' : ''}` }, s.google.connected ? `Connected${s.google.channel ? ` as ${s.google.channel.title}` : ''}` : 'Not connected')),
+    h('div', { className: 'two' },
+      h('label', { className: 'field' }, h('span', {}, 'OAuth client ID'), gId),
+      h('label', { className: 'field' }, h('span', {}, 'Client secret'), gSecret)),
+    h('div', { className: 'row' },
+      h('button', { className: 'btn', onclick: save(() => ({ google: { clientId: gId.value.trim(), ...(gSecret.value && { clientSecret: gSecret.value.trim() }) } })) }, 'Save'),
+      s.google.connected
+        ? h('button', { className: 'btn', onclick: guard(async () => { await api('POST', '/api/disconnect/youtube'); await refresh(); settingsView(); }) }, 'Disconnect')
+        : h('button', { className: 'btn primary', onclick: guard(async () => {
+          // Save what is typed first, so Connect works without pressing Save.
+          await api('PATCH', '/api/settings', { google: { clientId: gId.value.trim(), ...(gSecret.value && { clientSecret: gSecret.value.trim() }) } });
+          location.href = '/oauth/google/start';
+        }) }, 'Connect YouTube')),
+    h('details', { className: 'how' }, h('summary', {}, 'Where do I get these?'),
+      h('ol', {},
+        h('li', {}, 'In Google Cloud Console, create a project and enable "YouTube Data API v3".'),
+        h('li', {}, 'Set up the OAuth consent screen (External) and add yourself as a test user.'),
+        h('li', {}, 'Create credentials: OAuth client ID, type "Desktop app". Copy the client ID and secret here and press Save.'),
+        h('li', {}, 'Press Connect YouTube and approve access to your channel.')),
+      h('p', { className: 'hint' }, 'While the Google project is in "Testing", Google signs you out every 7 days. Publish the consent screen to stop that. Step-by-step guide: docs/SETUP-YOUTUBE.md')));
+
+  const mId = h('input', { type: 'text', value: s.meta.appId, autocomplete: 'off' });
+  const mSecret = secret(s.meta.hasSecret);
+  const page = s.meta.pages.find((p) => p.id === s.meta.pageId);
+  const metaCard = h('div', { className: 'card' },
+    h('h2', {}, 'Facebook and Instagram', h('span', { className: `side status ${s.meta.connected ? 'good' : ''}` }, s.meta.connected ? 'Connected' : 'Not connected')),
+    h('div', { className: 'two' },
+      h('label', { className: 'field' }, h('span', {}, 'Meta app ID'), mId),
+      h('label', { className: 'field' }, h('span', {}, 'App secret'), mSecret)),
+    s.meta.pages.length ? h('label', { className: 'field' }, h('span', {}, 'Publish to this Page'),
+      h('select', { onchange: (e) => save(() => ({ meta: { pageId: e.target.value } }), 'Page changed')() }, s.meta.pages.map((p) => h('option', { value: p.id, selected: p.id === s.meta.pageId }, p.ig ? `${p.name}  ·  Instagram @${p.ig.username}` : `${p.name}  ·  no Instagram linked`))),
+      h('p', { className: 'hint' }, page?.ig ? `Reels and videos for Instagram go to @${page.ig.username}.` : 'This Page has no Instagram professional account linked, so Instagram posts are unavailable.')) : null,
+    s.meta.connected ? h('p', { className: 'hint', style: 'margin-bottom:12px' }, `Facebook asks you to sign in again every 60 days. This sign-in lasts until ${new Date(s.meta.expiresAt).toLocaleDateString()}.`) : null,
+    h('div', { className: 'row' },
+      h('button', { className: 'btn', onclick: save(() => ({ meta: { appId: mId.value.trim(), ...(mSecret.value && { appSecret: mSecret.value.trim() }) } })) }, 'Save'),
+      s.meta.connected
+        ? h('button', { className: 'btn', onclick: guard(async () => { await api('POST', '/api/disconnect/meta'); await refresh(); settingsView(); }) }, 'Disconnect')
+        : h('button', { className: 'btn primary', onclick: guard(async () => {
+          await api('PATCH', '/api/settings', { meta: { appId: mId.value.trim(), ...(mSecret.value && { appSecret: mSecret.value.trim() }) } });
+          location.href = '/oauth/meta/start';
+        }) }, 'Connect Facebook')),
+    h('details', { className: 'how' }, h('summary', {}, 'Where do I get these?'),
+      h('ol', {},
+        h('li', {}, 'At developers.facebook.com, create an app (type Business) and add the "Facebook Login for Business" product.'),
+        h('li', {}, ['Under Facebook Login settings, add this redirect URI: ', h('code', {}, `${here}/oauth/meta/callback`)]),
+        h('li', {}, 'Copy the app ID and app secret from App settings, Basic. Paste them here and press Save.'),
+        h('li', {}, 'Press Connect Facebook and choose the Page (and its linked Instagram professional account) to publish to.')),
+      h('p', { className: 'hint' }, 'As the app\'s own admin you can publish to your own Pages without Meta app review. Step-by-step guide: docs/SETUP-META.md')));
+
+  const d = s.defaults;
+  const dDesc = h('textarea', { rows: 3, value: d.description });
+  const dTags = h('input', { type: 'text', value: d.tags.join(', ') });
+  const dPrivacy = h('select', {}, ['public', 'unlisted', 'private'].map((v) => h('option', { value: v, selected: d.privacy === v }, v[0].toUpperCase() + v.slice(1))));
+  const model = h('select', {}, Object.entries(state.models).map(([name, mb]) => h('option', { value: name, selected: s.whisperModel === name }, `${name}  ·  ${mb} MB`)));
+  const defaults = h('div', { className: 'card' },
+    h('h2', {}, 'Defaults for new videos'),
+    h('label', { className: 'field' }, h('span', {}, 'Description every video starts with'), dDesc),
+    h('div', { className: 'two' },
+      h('label', { className: 'field' }, h('span', {}, 'Tags every video starts with'), dTags),
+      h('label', { className: 'field' }, h('span', {}, 'YouTube visibility'), dPrivacy)),
+    h('label', { className: 'field' }, h('span', {}, 'Caption model'), model,
+      h('p', { className: 'hint' }, 'Bigger models hear more accurately and take longer. The model is downloaded once, the first time captions are made, and then runs on this computer.')),
+    h('p', { className: 'hint', style: 'margin-bottom:12px' }, 'Watched folders use these defaults, along with the format and platforms of the last video you set up by hand.'),
+    h('button', { className: 'btn', onclick: save(() => ({ whisperModel: model.value, defaults: { description: dDesc.value, tags: dTags.value.split(',').map((t) => t.trim()).filter(Boolean), privacy: dPrivacy.value } })) }, 'Save'));
+
+  const lic = h('input', { type: 'password', placeholder: s.hasLicenseKey ? 'Saved. Type to replace' : 'SIXCUT-…', autocomplete: 'off' });
+  const aKey = secret(s.hasAnthropicKey);
+  const pro = h('div', { className: 'card' },
+    h('h2', {}, 'Sixcut Pro', h('span', { className: `side status ${s.license.valid ? 'good' : ''}` }, s.license.valid ? `Active${s.license.expires ? ` until ${s.license.expires}` : ''}` : 'Not active')),
+    h('p', { className: 'dim', style: 'margin-bottom:12px' }, 'Everything that cuts, renders and publishes is free and open source. Pro adds title, description and tag suggestions written from what is said in your video.'),
+    h('div', { className: 'two' },
+      h('label', { className: 'field' }, h('span', {}, 'Licence key'), lic),
+      h('label', { className: 'field' }, h('span', {}, 'Anthropic API key'), aKey)),
+    s.hasLicenseKey && !s.license.valid ? h('p', { className: 'error-text', style: 'margin-bottom:12px' }, s.license.reason) : null,
+    h('p', { className: 'hint', style: 'margin-bottom:12px' }, 'Suggestions send the transcript text of your video to the Claude API under your own key, only when you press Suggest. Nothing else in Sixcut contacts any service except the platforms you publish to.'),
+    h('button', { className: 'btn', onclick: save(() => ({ ...(lic.value && { licenseKey: lic.value }), ...(aKey.value && { anthropicApiKey: aKey.value }) })) }, 'Save'));
+
+  view.replaceChildren(h('div', { className: 'page-head' }, h('h1', {}, 'Settings')),
+    h('div', { className: 'settings' }, google, metaCard, defaults, pro,
+      h('p', { className: 'hint', style: 'margin-top:16px' }, ['Your library, rendered files and sign-ins are stored in ', h('code', {}, state.dataDir), ' on this computer.'])));
+}
+
+guard(route)();

@@ -1,0 +1,103 @@
+// YouTube Data API v3: sign in with your own Google OAuth client, then resumable upload.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import { db, save } from '../store.mjs';
+import { api, sendFile } from './net.mjs';
+
+const AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
+const TOKEN = 'https://oauth2.googleapis.com/token';
+const SCOPE = 'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly';
+
+const g = () => db.settings.google;
+export const connected = () => Boolean(g().tokens?.refresh_token);
+
+const pending = new Map(); // state -> PKCE verifier, for sign-ins in flight
+
+export function authUrl(redirectUri) {
+  if (!g().clientId) throw new Error('Enter your Google OAuth client ID first.');
+  const state = crypto.randomBytes(16).toString('hex');
+  const verifier = crypto.randomBytes(48).toString('base64url');
+  pending.set(state, verifier);
+  return AUTH + '?' + new URLSearchParams({
+    client_id: g().clientId, redirect_uri: redirectUri, response_type: 'code', scope: SCOPE,
+    state, code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'),
+    code_challenge_method: 'S256', access_type: 'offline', prompt: 'consent',
+  });
+}
+
+export async function finishAuth({ code, state }, redirectUri) {
+  const verifier = pending.get(state);
+  if (!verifier) throw new Error('This sign-in link has expired. Start again from Settings.');
+  pending.delete(state);
+  const tokens = await api(TOKEN, {
+    method: 'POST',
+    body: new URLSearchParams({
+      client_id: g().clientId, client_secret: g().clientSecret, code,
+      code_verifier: verifier, grant_type: 'authorization_code', redirect_uri: redirectUri,
+    }),
+  });
+  g().tokens = { ...tokens, expires_at: Date.now() + tokens.expires_in * 1000 };
+  const me = await api('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true', await auth());
+  g().channel = me.items?.[0] ? { id: me.items[0].id, title: me.items[0].snippet.title } : null;
+  save();
+}
+
+async function accessToken() {
+  const t = g().tokens;
+  if (!t?.refresh_token) throw new Error('YouTube is not connected. Connect it in Settings.');
+  if (t.expires_at - Date.now() > 60_000) return t.access_token;
+  let fresh;
+  try {
+    fresh = await api(TOKEN, {
+      method: 'POST',
+      body: new URLSearchParams({
+        client_id: g().clientId, client_secret: g().clientSecret,
+        grant_type: 'refresh_token', refresh_token: t.refresh_token,
+      }),
+    });
+  } catch (e) {
+    throw new Error(`YouTube sign-in has expired (${e.message}). Reconnect YouTube in Settings.`);
+  }
+  g().tokens = { ...t, ...fresh, expires_at: Date.now() + fresh.expires_in * 1000 };
+  save();
+  return g().tokens.access_token;
+}
+
+const auth = async () => ({ headers: { Authorization: `Bearer ${await accessToken()}` } });
+
+/** Upload one file. A vertical video of three minutes or less becomes a Short on YouTube's side. */
+export async function upload({ file, text, privacy, isShort, onProgress }) {
+  const token = await accessToken();
+  const size = fs.statSync(file).size;
+  const start = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`, 'Content-Type': 'application/json; charset=UTF-8',
+      'X-Upload-Content-Length': String(size), 'X-Upload-Content-Type': 'video/mp4',
+    },
+    body: JSON.stringify({
+      snippet: { title: text.title || 'Untitled', description: text.description, tags: text.tags, categoryId: '22' },
+      status: { privacyStatus: privacy || 'public', selfDeclaredMadeForKids: false },
+    }),
+  });
+  const session = start.headers.get('location');
+  if (!start.ok || !session) {
+    if (start.status === 401) throw new Error('YouTube no longer accepts this sign-in. Reconnect YouTube in Settings.');
+    const body = await start.json().catch(() => ({}));
+    throw new Error(body.error?.message || `YouTube refused the upload (HTTP ${start.status}).`);
+  }
+  // shortcut: one PUT for the whole file, so a dropped connection restarts from zero on retry.
+  // Use the session's Content-Range resume protocol if large uploads on poor links become common.
+  const { json } = await sendFile(session, file, {
+    method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'video/mp4' }, onProgress,
+  });
+  // The bytes are on YouTube at this point, so an odd reply must not look like a failure.
+  if (!json?.id) return { remoteId: null, url: 'https://studio.youtube.com', note: 'Uploaded, but YouTube did not send back a link. Find it in YouTube Studio.' };
+  return { remoteId: json.id, url: isShort ? `https://www.youtube.com/shorts/${json.id}` : `https://youtu.be/${json.id}` };
+}
+
+export function disconnect() {
+  g().tokens = null;
+  g().channel = null;
+  save();
+}

@@ -1,0 +1,64 @@
+// The six places a video can go, and what each platform accepts.
+// Limits verified against the platform docs in December 2026 (Graph API v27.0, YouTube Data API v3).
+
+export const PROFILES = {
+  landscape: { w: 1920, h: 1080, label: '16:9' },
+  vertical: { w: 1080, h: 1920, label: '9:16' },
+  portrait: { w: 1080, h: 1350, label: '4:5' },
+};
+
+const MB = 1024 * 1024;
+
+export const TARGETS = {
+  youtube_video: { platform: 'youtube', name: 'YouTube video', profile: 'landscape', kind: 'full', minSec: 1, maxSec: 12 * 3600 },
+  youtube_short: { platform: 'youtube', name: 'YouTube Short', profile: 'vertical', kind: 'clip', minSec: 1, maxSec: 180 },
+  facebook_video: { platform: 'facebook', name: 'Facebook video', profile: 'landscape', kind: 'full', minSec: 1, maxSec: 4 * 3600 },
+  facebook_reel: { platform: 'facebook', name: 'Facebook Reel', profile: 'vertical', kind: 'clip', minSec: 3, maxSec: 90 },
+  instagram_video: { platform: 'instagram', name: 'Instagram video', profile: 'portrait', kind: 'full', minSec: 3, maxSec: 900, maxBytes: 300 * MB },
+  instagram_reel: { platform: 'instagram', name: 'Instagram Reel', profile: 'vertical', kind: 'clip', minSec: 3, maxSec: 900, maxBytes: 300 * MB },
+};
+
+/** Why this rendered file cannot go to this target, or null when it can. */
+export function limitProblem(targetId, { duration, bytes }) {
+  const t = TARGETS[targetId];
+  const s = (n) => (n >= 120 ? `${Math.round(n / 60)} min` : `${Math.round(n)} s`);
+  if (duration < t.minSec) return `${t.name} needs at least ${s(t.minSec)}; this is ${s(duration)}.`;
+  if (duration > t.maxSec) return `${t.name} allows at most ${s(t.maxSec)}; this is ${s(duration)}. Shorten it and render again.`;
+  if (t.maxBytes && bytes > t.maxBytes) return `${t.name} allows files up to ${t.maxBytes / MB} MB; this is ${Math.round(bytes / MB)} MB.`;
+  return null;
+}
+
+const clean = (s) => String(s ?? '').replace(/[<>]/g, '').trim();
+const hashtag = (t) => '#' + t.replace(/^#/, '').replace(/[^\p{L}\p{M}\p{N}_]/gu, '');
+
+/** Title, description and tags for one post, in the shape its platform wants. */
+export function postText(project, targetId, clip) {
+  const t = TARGETS[targetId];
+  const over = project.meta.overrides?.[targetId] ?? {};
+  const baseTitle = t.kind === 'clip' && clip?.title ? clip.title : project.meta.title;
+  const title = clean(over.title || baseTitle);
+  const description = clean(over.description || project.meta.description);
+  const tags = (over.tags ?? project.meta.tags ?? []).map((x) => clean(x).replace(/^#/, '')).filter(Boolean);
+  const hashtags = tags.map(hashtag).filter((h) => h.length > 1);
+
+  if (t.platform === 'youtube') {
+    // YouTube counts every tag plus separators against 500 characters.
+    const kept = [];
+    let used = 0;
+    for (const tag of tags) {
+      const cost = tag.length + (tag.includes(' ') ? 2 : 0) + 1;
+      if (used + cost > 500) break;
+      kept.push(tag);
+      used += cost;
+    }
+    return { title: title.slice(0, 100), description: description.slice(0, 5000), tags: kept };
+  }
+  if (t.platform === 'facebook') {
+    return { title: title.slice(0, 255), description: [description, hashtags.join(' ')].filter(Boolean).join('\n\n') };
+  }
+  // Instagram has one caption: 2200 characters and at most 30 hashtags.
+  const tail = hashtags.slice(0, 30).join(' ');
+  const body = [title, description].filter(Boolean).join('\n\n');
+  const room = 2200 - (tail ? tail.length + 2 : 0);
+  return { caption: [body.slice(0, room), tail].filter(Boolean).join('\n\n') };
+}

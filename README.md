@@ -1,0 +1,126 @@
+# Sixcut
+
+**One raw video in. Six platform-ready posts out. All on your own computer.**
+
+Sixcut takes a raw recording and turns it into everything you would normally make by hand:
+
+| | Full video | Short clips |
+| --- | --- | --- |
+| **YouTube** | Video, 16:9 | Shorts, 9:16 |
+| **Facebook** | Video, 16:9 | Reels, 9:16 |
+| **Instagram** | Video, 4:5 | Reels, 9:16 |
+
+Then it publishes them, now or on a schedule, straight from your computer to your accounts.
+
+- **Nothing is uploaded to us.** There is no "us". Sixcut is a program on your computer. Your
+  videos go only to the platforms you connect, and only when you publish.
+- **Point it at a folder.** Choose the folder you record into and Sixcut picks up every new
+  video by itself: analyses it, cuts the clips, renders every format, and can publish too.
+- **Free and open source.** The whole engine is AGPL-3.0. No watermark, no upload limit, no account.
+
+## What it does to a video
+
+1. **Finds the clips.** Listens to the audio, finds where you start and stop talking, and proposes
+   short clips from the liveliest stretches. You can move, add or delete them.
+2. **Fits every shape.** Landscape, vertical and 4:5, either cropped to fill or with the whole
+   picture kept and the edges blurred.
+3. **Burns in captions.** Speech to text with Whisper, running on your computer. Any language Whisper knows.
+4. **Fixes the sound.** Evens out loudness to the level the platforms expect, and can cut dead air.
+5. **Publishes.** One title, description and tag set, with different wording per platform if you
+   want it. Sixcut respects each platform's limits and tells you when a clip is too long for one.
+
+## Install
+
+You need two things:
+
+- **Node.js 22 or newer**: <https://nodejs.org>
+- **FFmpeg 8 or newer** (a "full" build, which includes Whisper for captions)
+  - Windows: `winget install Gyan.FFmpeg`
+  - macOS: `brew install ffmpeg`
+  - Linux: your package manager, or <https://ffmpeg.org/download.html>
+
+Then download this repository (green **Code** button, **Download ZIP**, or `git clone`).
+
+## Run
+
+- **Windows:** double-click `start.bat`
+- **macOS / Linux:** run `./start.sh`
+- **Anywhere:** `node server.mjs`
+
+Sixcut opens in your browser at <http://localhost:4780>. Keep the window with the black text
+open while you use it; closing it stops Sixcut.
+
+## First video in two minutes
+
+1. Press **Add video** and pick a file, or drag one into the window. To automate it, press
+   **Watch a folder** and choose where your recordings land.
+2. Sixcut analyses it and proposes clips. Adjust them if you like.
+3. Press **Render files**. Preview every version in the page, or press **Open folder** to grab
+   the MP4s and upload them yourself.
+4. To let Sixcut publish for you, connect your accounts once in **Settings**:
+   - [Connect YouTube](docs/SETUP-YOUTUBE.md) (about 10 minutes, one time)
+   - [Connect Facebook and Instagram](docs/SETUP-META.md) (about 15 minutes, one time)
+5. Press **Publish now**, or pick a time and press **Schedule**.
+
+### Why do I need my own API keys?
+
+YouTube and Meta only let an *app* upload on your behalf. Hosted tools use their own app and
+route your videos through their servers. Sixcut has no servers, so you create your own small app
+with Google and Meta, which is free and means nobody sits between you and your channel. The setup
+guides walk through every click.
+
+## Privacy
+
+Sixcut makes network requests to exactly these places:
+
+| Where | When | What is sent |
+| --- | --- | --- |
+| Google / YouTube | When you connect or publish to YouTube | Sign-in, your video and its text |
+| Meta | When you connect or publish to Facebook or Instagram | Sign-in, your video and its text |
+| Hugging Face | Once, the first time captions are made | Nothing about you. It downloads the Whisper speech model (about 150 MB) |
+| Anthropic (Claude API) | Only in Sixcut Pro, only when you press **Suggest** | The transcript text of that video, under your own API key |
+
+No analytics, no telemetry, no update checks, no fonts or scripts loaded from the internet. Your
+library, rendered files and sign-in tokens live in the `data/` folder next to the program. Delete
+that folder and Sixcut forgets everything. Treat `data/db.json` like a password file: it holds
+the tokens that let Sixcut post to your accounts.
+
+## Sixcut Pro
+
+Everything above is free and always will be. **Sixcut Pro** adds title, description and tag
+suggestions written from what is actually said in your video, for each platform. It needs a
+licence key (Settings, Sixcut Pro) and your own Anthropic API key. Licence keys are checked on
+your computer; there is no licence server.
+
+## Good to know
+
+- **Scheduled posts go out only while Sixcut is running.** Leave it open, or publish now.
+- **YouTube may hold uploads from a brand-new API project as private** until Google has reviewed
+  the project. If your uploads appear as private, see the note in the YouTube guide.
+- **"Instagram video"** is posted as a Reel that also appears in your feed, which is how Instagram
+  handles all video. It is rendered at 4:5 so it fills the feed.
+- **Limits Sixcut enforces for you:** YouTube Shorts up to 3 minutes, Facebook Reels 3 to 90
+  seconds, Instagram up to 15 minutes and 300 MB.
+- Your original video files are never changed, moved or deleted.
+
+## For developers
+
+```
+node --test        # unit tests for the engine
+node server.mjs    # run it
+```
+
+The core has no runtime dependencies beyond Node.js and FFmpeg. The only npm package is the
+optional Claude SDK used by Sixcut Pro (`npm install` to enable it). Environment variables:
+`PORT` (default 4780), `SIXCUT_DATA` (data folder), `SIXCUT_NO_OPEN=1` (do not open the browser),
+`FFMPEG_PATH` and `FFPROBE_PATH`.
+
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together. Adding a platform
+means one entry in `src/targets.mjs` and one upload function in `src/platforms/`.
+
+## Licence
+
+[AGPL-3.0](LICENSE). You can use, change and share Sixcut freely. If you run a changed version as
+a service for other people, you must share your changes under the same licence.
+
+Interface design pass uses [unslop](https://x.com/heydamir) by Damir Sokolovsky, CC BY 4.0.

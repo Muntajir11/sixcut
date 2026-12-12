@@ -1,0 +1,354 @@
+#!/usr/bin/env node
+// Sixcut: the local server. It listens on this computer only and serves the app to your browser.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { pipeline as pump } from 'node:stream/promises';
+import { db, save, saveNow, ROOT, DATA, getProject, projectDir, newId } from './src/store.mjs';
+import * as jobs from './src/pipeline.mjs';
+import * as watch from './src/watch.mjs';
+import * as youtube from './src/platforms/youtube.mjs';
+import * as meta from './src/platforms/meta.mjs';
+import { TARGETS, PROFILES, postText } from './src/targets.mjs';
+import { MODELS, ensureModel, transcribe, srtToText } from './src/captions.mjs';
+import { ffmpegVersion, hasFilter } from './src/ffmpeg.mjs';
+
+// Sixcut Pro is optional. The free engine runs the same with the src/premium folder removed.
+const premium = await Promise.all([import('./src/premium/license.mjs'), import('./src/premium/suggest.mjs')])
+  .then(([license, ai]) => ({ checkLicense: license.checkLicense, suggest: ai.suggest }), () => null);
+const checkLicense = (key) => premium?.checkLicense(key) ?? { valid: false, reason: 'This build does not include Sixcut Pro.' };
+let suggesting = false;
+
+const PORT = Number(process.env.PORT) || 4780;
+const HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
+const PUBLIC = path.join(ROOT, 'public');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mkv': 'video/x-matroska' };
+
+class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+const need = (value, message = 'Not found') => { if (!value) throw new HttpError(404, message); return value; };
+
+async function readJson(req) {
+  let body = '';
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > 1_000_000) throw new HttpError(413, 'Request too large');
+  }
+  try { return body ? JSON.parse(body) : {}; } catch { throw new HttpError(400, 'Invalid JSON'); }
+}
+
+/** Serve a file with Range support so the browser can seek inside large videos. */
+function sendFile(req, res, file) {
+  if (!fs.existsSync(file)) throw new HttpError(404, 'File not found');
+  const size = fs.statSync(file).size;
+  const headers = { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (!range) {
+    res.writeHead(200, { ...headers, 'Content-Length': size });
+    return void pump(fs.createReadStream(file), res).catch(() => {});
+  }
+  const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+  const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+  if (start > end || start >= size) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
+  res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+  // pump closes the file when the browser aborts, which it does on every seek inside a video.
+  pump(fs.createReadStream(file, { start, end }), res).catch(() => {});
+}
+
+// Secrets never leave the server process; the browser only learns whether each one is set.
+function publicSettings() {
+  const s = db.settings;
+  return {
+    google: { clientId: s.google.clientId, hasSecret: Boolean(s.google.clientSecret), connected: youtube.connected(), channel: s.google.channel },
+    meta: {
+      appId: s.meta.appId, hasSecret: Boolean(s.meta.appSecret), connected: meta.facebookConnected(), expiresAt: s.meta.expiresAt,
+      pageId: s.meta.pageId, pages: s.meta.pages.map((p) => ({ id: p.id, name: p.name, ig: p.ig })),
+    },
+    whisperModel: s.whisperModel, defaults: s.defaults,
+    license: checkLicense(s.licenseKey), hasLicenseKey: Boolean(s.licenseKey), hasAnthropicKey: Boolean(s.anthropicApiKey),
+  };
+}
+
+const summary = (p) => ({
+  id: p.id, name: p.name, title: p.meta.title, status: p.status, error: p.error, createdAt: p.createdAt, autopilot: p.autopilot,
+  duration: p.info?.duration ?? 0, clips: p.clips.length,
+  outputs: Object.values(p.outputs).map((o) => o.status),
+});
+
+const postView = (post) => {
+  const project = getProject(post.projectId);
+  const clip = project?.clips.find((c) => c.id === post.clipId);
+  const text = project ? postText(project, post.target, clip) : {};
+  return { ...post, targetName: TARGETS[post.target].name, platform: TARGETS[post.target].platform, title: text.title ?? text.caption?.split('\n')[0] ?? '', projectName: project?.name ?? '(deleted video)' };
+};
+
+const origin = (req) => `http://${req.headers.host}`;
+
+const routes = {
+  'GET /api/state': () => ({
+    settings: publicSettings(), connections: jobs.connections(), targets: TARGETS, profiles: PROFILES, models: MODELS,
+    projects: db.projects.map(summary), posts: db.posts.map(postView), folders: db.folders, dataDir: DATA,
+  }),
+
+  'GET /api/fs': (req, url) => watch.browse(url.searchParams.get('dir') || ''),
+
+  'POST /api/projects': async (req) => summary(jobs.createProject((await readJson(req)).path)),
+
+  // Drag-and-drop from the browser: the file is streamed into Sixcut's data folder on this same computer.
+  'PUT /api/upload': async (req, url) => {
+    const raw = path.basename(url.searchParams.get('name') || 'video.mp4');
+    // Letters and digits of any script are kept, so a Bengali or Arabic file name stays readable.
+    const name = raw.replace(/[^\p{L}\p{M}\p{N}_ .()-]/gu, '_');
+    if (!jobs.VIDEO_EXT.has(path.extname(name).toLowerCase())) throw new HttpError(400, 'That file type is not a supported video.');
+    const dir = path.join(DATA, 'uploads');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `${newId()}-${name}`);
+    await pump(req, fs.createWriteStream(file));
+    const project = jobs.createProject(file, { copied: true });
+    project.name = path.basename(raw, path.extname(raw));
+    project.meta.title = project.name.replace(/[_-]+/g, ' ').trim();
+    save();
+    return summary(project);
+  },
+
+  'GET /api/projects/:id': (req, url, { id }) => {
+    const p = need(getProject(id));
+    return { ...p, posts: db.posts.filter((x) => x.projectId === id).map(postView) };
+  },
+
+  'PATCH /api/projects/:id': async (req, url, { id }) => {
+    const p = need(getProject(id));
+    const body = await readJson(req);
+    if (body.clips) {
+      const max = p.info?.duration ?? 0;
+      p.clips = body.clips.map((c) => {
+        const start = Math.max(0, Math.min(Number(c.start) || 0, max));
+        const end = Math.max(start + 1, Math.min(Number(c.end) || 0, max));
+        return { id: p.clips.some((x) => x.id === c.id) ? c.id : newId(), title: String(c.title ?? '').slice(0, 200), start, end };
+      }).filter((c) => c.end <= max + 0.01).sort((a, b) => a.start - b.start);
+    }
+    // The format and platforms chosen last become the defaults for the next video (and for watched
+    // folders). Only what was changed in this request, so editing an old video's title changes nothing.
+    if (body.options) {
+      const o = pick(body.options, ['reframe', 'captions', 'normalize', 'trimSilence']);
+      Object.assign(p.options, o);
+      Object.assign(db.settings.defaults.options, o);
+    }
+    if (body.targets) {
+      const t = pick(body.targets, Object.keys(TARGETS));
+      Object.assign(p.targets, t);
+      Object.assign(db.settings.defaults.targets, t);
+    }
+    if (body.meta) {
+      const m = pick(body.meta, ['title', 'description', 'tags', 'privacy', 'overrides']);
+      if ('tags' in m && !(Array.isArray(m.tags) && m.tags.every((t) => typeof t === 'string'))) throw new HttpError(400, 'Tags must be a list of words.');
+      if ('privacy' in m && !['public', 'unlisted', 'private'].includes(m.privacy)) throw new HttpError(400, 'Unknown visibility.');
+      if ('overrides' in m && (typeof m.overrides !== 'object' || !m.overrides)) throw new HttpError(400, 'Invalid overrides.');
+      Object.assign(p.meta, m);
+    }
+    if (body.autopilot) p.autopilot = body.autopilot;
+    // A post that is already queued must go out with the edit, not with the file rendered before it.
+    if (p.status === 'ready' && db.posts.some((x) => x.projectId === id && x.status === 'queued')) jobs.planOutputs(p);
+    save();
+    return p;
+  },
+
+  'DELETE /api/projects/:id': (req, url, { id }) => {
+    const p = need(getProject(id));
+    if (db.posts.some((x) => x.projectId === id && x.status === 'uploading')) throw new HttpError(409, 'A post from this video is uploading right now. Remove it when the upload has finished.');
+    if (p.status === 'analyzing' || Object.values(p.outputs).some((o) => o.status === 'rendering')) throw new HttpError(409, 'Sixcut is working on this video right now. Remove it when that has finished.');
+    jobs.deleteProject(id);
+    return {};
+  },
+
+  'POST /api/projects/:id/analyze': (req, url, { id }) => {
+    const p = need(getProject(id));
+    if (p.status !== 'analyzing') { p.status = 'new'; p.error = null; p.clips = []; save(); jobs.kick(); }
+    return {};
+  },
+
+  'POST /api/projects/:id/render': (req, url, { id }) => {
+    const p = ready(id);
+    jobs.planOutputs(p);
+    return { outputs: p.outputs };
+  },
+
+  'POST /api/projects/:id/publish': async (req, url, { id }) => {
+    const p = ready(id);
+    const { scheduledAt, only } = await readJson(req);
+    const when = scheduledAt ? new Date(scheduledAt).getTime() : null;
+    if (scheduledAt && !(when > Date.now())) throw new HttpError(400, 'Pick a time in the future.');
+    return jobs.createPosts(p, { scheduledAt: when, only });
+  },
+
+  'POST /api/projects/:id/suggest': async (req, url, { id }) => {
+    const p = ready(id);
+    if (!checkLicense(db.settings.licenseKey).valid) throw new HttpError(402, 'Suggestions are part of Sixcut Pro. Add a licence key in Settings.');
+    if (!p.info.hasAudio) throw new HttpError(400, 'This video has no audio to write suggestions from.');
+    const { notes } = await readJson(req);
+    if (suggesting) throw new HttpError(409, 'Suggestions are already being written. Wait for them to finish.');
+    suggesting = true;
+    try {
+    const dir = projectDir(id);
+    await ensureModel(db.settings.whisperModel);
+    const read = async (name, keeps) => ((await transcribe({ src: p.source, dir, keeps, model: db.settings.whisperModel, outName: name }))
+      ? srtToText(fs.readFileSync(path.join(dir, name), 'utf8')) : '');
+    const transcript = await read('transcript.srt', [[0, p.info.duration]]);
+    if (!transcript) throw new HttpError(400, 'No speech was found in this video.');
+    const clipTranscripts = [];
+    for (const c of p.clips) clipTranscripts.push(await read('transcript-clip.srt', [[c.start, c.end]]));
+    return await premium.suggest({ transcript, clipTranscripts, notes });
+    } finally { suggesting = false; }
+  },
+
+  'GET /api/projects/:id/source': (req, url, { id }, res) => sendFile(req, res, need(getProject(id)).source),
+  'GET /api/projects/:id/thumb': (req, url, { id }, res) => sendFile(req, res, path.join(projectDir(need(getProject(id)).id), 'thumb.jpg')),
+  'GET /api/projects/:id/output/:key': (req, url, { id, key }, res) => {
+    const p = need(getProject(id));
+    need(p.outputs[key]);
+    return sendFile(req, res, jobs.outputFile(p, key));
+  },
+  'POST /api/projects/:id/reveal': (req, url, { id }) => {
+    // Open the folder holding the rendered files in the system file manager.
+    const dir = projectDir(need(getProject(id)).id);
+    const cmd = process.platform === 'win32' ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+    spawn(cmd, [dir], { detached: true, stdio: 'ignore' }).unref();
+    return {};
+  },
+
+  'POST /api/folders': async (req) => {
+    const { path: dir, autopilot } = await readJson(req);
+    if (!['off', 'render', 'publish'].includes(autopilot)) throw new HttpError(400, 'Unknown autopilot mode');
+    return watch.addFolder(dir, autopilot);
+  },
+  'DELETE /api/folders/:id': (req, url, { id }) => { watch.removeFolder(id); return {}; },
+
+  'POST /api/posts/:id/retry': (req, url, { id }) => {
+    const post = need(db.posts.find((p) => p.id === id));
+    if (post.status === 'failed' || post.status === 'canceled') {
+      // A retry means now: a missed schedule time must not fail it again.
+      Object.assign(post, { status: 'queued', error: null, progress: 0, scheduledAt: post.scheduledAt > Date.now() ? post.scheduledAt : null });
+      const project = getProject(post.projectId);
+      if (project?.status === 'ready') jobs.planOutputs(project);
+      save();
+      jobs.kick();
+    }
+    return {};
+  },
+  'POST /api/posts/:id/cancel': (req, url, { id }) => {
+    const post = need(db.posts.find((p) => p.id === id));
+    if (post.status === 'queued') { post.status = 'canceled'; save(); }
+    return {};
+  },
+  'DELETE /api/posts/:id': (req, url, { id }) => {
+    db.posts = db.posts.filter((p) => p.id !== id || p.status === 'uploading');
+    save();
+    return {};
+  },
+
+  'PATCH /api/settings': async (req) => {
+    const body = await readJson(req);
+    const s = db.settings;
+    if (body.google) Object.assign(s.google, pick(body.google, ['clientId', 'clientSecret']));
+    if (body.meta) Object.assign(s.meta, pick(body.meta, ['appId', 'appSecret', 'pageId']));
+    if (body.whisperModel in MODELS) s.whisperModel = body.whisperModel;
+    if (body.defaults) Object.assign(s.defaults, pick(body.defaults, ['description', 'tags', 'privacy', 'options', 'targets']));
+    if ('licenseKey' in body) s.licenseKey = String(body.licenseKey).trim();
+    if ('anthropicApiKey' in body) s.anthropicApiKey = String(body.anthropicApiKey).trim();
+    save();
+    return publicSettings();
+  },
+
+  'POST /api/disconnect/:platform': (req, url, { platform }) => {
+    (platform === 'youtube' ? youtube : meta).disconnect();
+    return publicSettings();
+  },
+
+  // OAuth: the browser goes to Google or Meta and comes back to this computer with a code.
+  'GET /oauth/google/start': (req, url, params, res) => startOAuth(res, () => youtube.authUrl(`${origin(req)}/oauth/google/callback`)),
+  'GET /oauth/google/callback': (req, url, params, res) => finishOAuth(res, url, (q) => youtube.finishAuth(q, `${origin(req)}/oauth/google/callback`)),
+  'GET /oauth/meta/start': (req, url, params, res) => startOAuth(res, () => meta.authUrl(`${origin(req)}/oauth/meta/callback`)),
+  'GET /oauth/meta/callback': (req, url, params, res) => finishOAuth(res, url, (q) => meta.finishAuth(q, `${origin(req)}/oauth/meta/callback`)),
+};
+
+const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => k in obj).map((k) => [k, obj[k]]));
+const redirect = (res, to) => { res.writeHead(302, { Location: to }); res.end(); };
+function ready(id) {
+  const p = need(getProject(id));
+  if (p.status !== 'ready') throw new HttpError(409, 'This video is still being analysed.');
+  return p;
+}
+function startOAuth(res, authUrl) {
+  try { redirect(res, authUrl()); } catch (e) { redirect(res, `/#/settings?error=${encodeURIComponent(e.message)}`); }
+}
+async function finishOAuth(res, url, finish) {
+  const q = Object.fromEntries(url.searchParams);
+  let error = q.error_description || q.error || '';
+  if (!error) await finish(q).catch((e) => { error = e.message; });
+  redirect(res, `/#/settings${error ? `?error=${encodeURIComponent(error)}` : ''}`);
+}
+
+const compiled = Object.entries(routes).map(([key, handler]) => {
+  const [method, pattern] = key.split(' ');
+  const names = [];
+  const regex = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, n) => { names.push(n); return '([^/]+)'; }) + '$');
+  return { method, regex, names, handler };
+});
+
+const server = http.createServer(async (req, res) => {
+  try {
+    // Only this computer may talk to Sixcut. Checking Host and Origin stops other websites
+    // (and DNS-rebinding tricks) from driving the app through the user's browser.
+    if (!HOSTS.has(req.headers.host)) throw new HttpError(403, 'Forbidden');
+    if (req.method !== 'GET' && req.headers.origin && !HOSTS.has(req.headers.origin.replace(/^https?:\/\//, ''))) throw new HttpError(403, 'Forbidden');
+
+    const url = new URL(req.url, origin(req));
+    for (const route of compiled) {
+      const match = req.method === route.method && route.regex.exec(url.pathname);
+      if (!match) continue;
+      const params = Object.fromEntries(route.names.map((n, i) => [n, decodeURIComponent(match[i + 1])]));
+      const result = await route.handler(req, url, params, res);
+      if (!res.headersSent && !res.writableEnded && result !== undefined && !(result instanceof fs.ReadStream)) {
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify(result));
+      }
+      return;
+    }
+    if (req.method !== 'GET') throw new HttpError(404, 'Not found');
+    const file = path.join(PUBLIC, path.normalize(url.pathname === '/' ? 'index.html' : url.pathname));
+    if (!file.startsWith(PUBLIC)) throw new HttpError(403, 'Forbidden');
+    sendFile(req, res, file);
+  } catch (e) {
+    if (res.headersSent) return res.end();
+    res.writeHead(e.status || 500, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: e.message }));
+    if (!e.status) console.error(e);
+  }
+});
+
+server.on('error', (e) => {
+  console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is in use. Sixcut may already be running: open http://localhost:${PORT}` : e.message);
+  process.exit(1);
+});
+
+server.listen(PORT, '127.0.0.1', async () => {
+  const address = `http://localhost:${PORT}`;
+  console.log(`Sixcut is running at ${address}\nData folder: ${DATA}\nPress Ctrl+C to stop.`);
+  try {
+    console.log(await ffmpegVersion());
+    if (!(await hasFilter('whisper'))) console.log('Note: this FFmpeg has no Whisper filter, so captions are unavailable. FFmpeg 8+ full builds include it.');
+  } catch (e) { console.error(`\n${e.message}\n`); }
+  jobs.start();
+  watch.start();
+  if (!process.env.SIXCUT_NO_OPEN) {
+    const cmd = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', address]] : [process.platform === 'darwin' ? 'open' : 'xdg-open', [address]];
+    spawn(cmd[0], cmd[1], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+  }
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { saveNow(); process.exit(0); });
+// A bug in one job must not take the whole app down in the middle of someone's upload.
+process.on('uncaughtException', (e) => console.error('Unexpected error:', e));
+process.on('unhandledRejection', (e) => console.error('Unexpected error:', e));

@@ -1,0 +1,6 @@
+# Your library, rendered videos and sign-in tokens. Never commit this.
+data/
+# Licence signing key and owner tools. Never commit this.
+private/
+node_modules/
+*.log
