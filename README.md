@@ -60,10 +60,9 @@ with an Apple Developer ID: open **System Settings**, **Privacy & Security**, sc
 Download **Sixcut-linux-x64.tar.gz** from the Releases page, unpack it and run `./sixcut` inside
 the `Sixcut` folder. Your library is kept in `~/.local/share/Sixcut`.
 
-**Captions and the transcript editor are Windows-only for now.** The FFmpeg builds available for
-macOS and Linux do not include Whisper yet, so on those systems Sixcut posts everywhere and fits
-every shape, but does not write captions or transcripts. The macOS and Linux downloads are built
-and start-tested automatically, but have not been tried by hand on real machines.
+Captions and the transcript editor work on both: these downloads carry their own copy of Whisper.
+The macOS and Linux downloads are built automatically, and each build transcribes a spoken test
+sentence before it is published, but they have not been tried by hand on real machines yet.
 
 ### Running from source
 
