@@ -48,7 +48,24 @@ installs for your user only (no administrator password), and keeps your library 
 Windows may show a blue "Windows protected your PC" box the first time, because the installer is
 not yet signed with a paid certificate. Choose **More info**, then **Run anyway**.
 
-### macOS, Linux, or running from source
+### macOS (Apple silicon)
+
+Download **Sixcut-mac-arm64.zip** from the Releases page, unzip it and move **Sixcut** to your
+Applications folder. The first time, macOS will refuse to open it because the app is not yet signed
+with an Apple Developer ID: open **System Settings**, **Privacy & Security**, scroll down and press
+**Open Anyway**. Your library is kept in `~/Library/Application Support/Sixcut`.
+
+### Linux (64-bit)
+
+Download **Sixcut-linux-x64.tar.gz** from the Releases page, unpack it and run `./sixcut` inside
+the `Sixcut` folder. Your library is kept in `~/.local/share/Sixcut`.
+
+**Captions and the transcript editor are Windows-only for now.** The FFmpeg builds available for
+macOS and Linux do not include Whisper yet, so on those systems Sixcut posts everywhere and fits
+every shape, but does not write captions or transcripts. The macOS and Linux downloads are built
+and start-tested automatically, but have not been tried by hand on real machines.
+
+### Running from source
 
 You need two things:
 
@@ -145,7 +162,8 @@ optional Claude SDK used by Sixcut Pro (`npm install` to enable it). Environment
 `PORT` (default 4780), `SIXCUT_DATA` (data folder), `SIXCUT_NO_OPEN=1` (do not open the browser),
 `FFMPEG_PATH` and `FFPROBE_PATH`.
 
-To build the Windows installer, install Inno Setup 6 (`winget install JRSoftware.InnoSetup`) and run
+The macOS and Linux downloads are built by GitHub Actions (`.github/workflows/release.yml`) whenever
+a release is published, and attached to it. To build the Windows installer, install Inno Setup 6 (`winget install JRSoftware.InnoSetup`) and run
 `node build/win.mjs`. It bundles the Node.js and FFmpeg on your machine into
 `dist/Sixcut-Setup-<version>.exe`, and ships `oauth-client.json` if you have one.
 
