@@ -75,7 +75,7 @@ const form = (fields) => {
 };
 
 /** A regular Page video: upload session -> file handle -> publish on graph-video. */
-export async function uploadFacebookVideo({ file, text, onProgress }) {
+export async function uploadFacebookVideo({ file, text, cover, onProgress }) {
   const p = requirePage();
   try {
     const size = fs.statSync(file).size;
@@ -84,8 +84,9 @@ export async function uploadFacebookVideo({ file, text, onProgress }) {
     { method: 'POST' });
     const { json } = await sendFile(`${G}/${session.id}`, file, {
       headers: { Authorization: `OAuth ${m().userToken}`, file_offset: '0' }, onProgress });
-    const video = await api(`https://graph-video.facebook.com/${V}/${p.id}/videos`, form({
-      access_token: p.token, title: text.title, description: text.description, fbuploader_video_file_chunk: json.h }));
+    const publish = form({ access_token: p.token, title: text.title, description: text.description, fbuploader_video_file_chunk: json.h });
+    if (cover) publish.body.append('thumb', new Blob([fs.readFileSync(cover)], { type: 'image/jpeg' }), 'thumbnail.jpg');
+    const video = await api(`https://graph-video.facebook.com/${V}/${p.id}/videos`, publish);
     return { remoteId: video.id, url: `https://www.facebook.com/${p.id}/videos/${video.id}` };
   } catch (e) { throw friendly(e); }
 }

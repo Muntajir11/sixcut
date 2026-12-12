@@ -446,13 +446,57 @@ code { font-family: var(--mono); font-size: 12px; background: var(--deep); borde
 .welcome-mark svg { width: 64px; height: 64px; display: block; margin-bottom: 32px; }
 .welcome h1 { font: 700 52px/56px var(--display); letter-spacing: -0.035em; margin-bottom: 20px; text-wrap: balance; }
 .welcome-main p { font-size: 18px; line-height: 28px; color: var(--text2); max-width: 520px; margin-bottom: 32px; }
-/* A plain facts label, the way a food label states what is inside. */
-.label { border: 1.5px solid var(--ink); border-radius: 14px; background: var(--card); padding: 4px 24px 8px; }
-.label-title { font: 700 22px/1 var(--display); letter-spacing: -0.02em; padding: 20px 0 16px; border-bottom: 6px solid var(--ink); }
-.label dl { margin: 0; }
-.label dt { font-weight: 600; padding-top: 14px; }
-.label dd { margin: 2px 0 0; padding-bottom: 14px; color: var(--text2); font-size: 15px; line-height: 22px; border-bottom: 1px solid var(--line-strong); overflow-wrap: anywhere; }
-.label dd:last-child { border-bottom: 0; }
+.welcome-note { font-size: 14px !important; line-height: 20px !important; color: var(--muted) !important; margin: 20px 0 0 !important; }
+/* The route: where a video goes with other tools, and where it goes with this one. */
+.route { border: 1.5px solid var(--ink); border-radius: 16px; background: var(--card); padding: 28px; }
+.route h2 { font: 700 22px/28px var(--display); letter-spacing: -0.02em; margin-bottom: 20px; }
+.rlane { padding: 16px 0; border-top: 1px solid var(--line); }
+.rname { font-size: 13px; line-height: 16px; color: var(--muted); margin-bottom: 12px; }
+.hops { display: flex; align-items: center; }
+.hop { flex: none; display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; max-width: 148px; padding: 8px 12px; border: 1.5px solid var(--line-strong); border-radius: 10px; font-size: 14px; line-height: 18px; }
+.hop b { font-weight: 600; }
+.hop span { font-size: 12px; line-height: 16px; color: var(--muted); }
+.wire { position: relative; flex: 1; min-width: 16px; height: 0; border-top: 1.5px dashed var(--line-strong); }
+.rlane.other { color: var(--text2); }
+.rlane.other .hop.mid { border-style: dashed; background: var(--deep); }
+.rlane.ours .rname { color: var(--text); font-weight: 600; }
+.rlane.ours .hop { border-color: var(--ink); max-width: 190px; }
+.rlane.ours .wire { border-top: 0; height: 3px; border-radius: 2px; background: var(--accent); transform-origin: left; animation: wire 900ms 250ms var(--ease) both; }
+.rlane.ours .wire em { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); font: 500 12px/16px var(--mono); font-style: normal; color: var(--text2); }
+.hop.marks { flex-direction: row; gap: 8px; align-items: center; max-width: none; padding: 8px; }
+@keyframes wire { from { transform: scaleX(0); } }
+.proofs { list-style: none; margin: 0; padding: 16px 0 0; border-top: 1px solid var(--line); display: grid; gap: 12px; }
+.proofs li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; font-size: 14px; line-height: 20px; color: var(--text2); overflow-wrap: anywhere; }
+.proofs a { color: var(--text); white-space: nowrap; }
+.tickmark { width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--card); display: flex; align-items: center; justify-content: center; }
+.tickmark .icon { width: 12px; height: 12px; stroke-width: 3; }
+@media (max-width: 560px) {
+  .route { padding: 20px; }
+  .hops { flex-direction: column; align-items: stretch; }
+  .hop { max-width: none; }
+  .wire { flex: none; width: 0; height: 20px; min-width: 0; margin-left: 24px; border-top: 0; border-left: 1.5px dashed var(--line-strong); }
+  .rlane.ours .wire { width: 3px; height: 28px; transform-origin: top; animation-name: wire-down; }
+  .rlane.ours .wire em { left: 16px; bottom: 6px; transform: none; }
+}
+@keyframes wire-down { from { transform: scaleY(0); } }
+@media (prefers-reduced-motion: reduce) { .rlane.ours .wire { animation: none; } }
+
+/* details on the post card: description and tags beside the thumbnail */
+.details { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 32px; margin-bottom: 28px; }
+.details textarea { height: auto; padding: 8px; line-height: 20px; resize: vertical; }
+.details .field:last-child { margin-bottom: 0; }
+.cover-field { display: flex; flex-direction: column; gap: 12px; }
+.cover-thumb { display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--deep); box-shadow: 0 0 0 1.5px var(--line-strong); cursor: pointer; transition: box-shadow 160ms var(--ease); }
+.cover-thumb:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--ink); }
+.cover-thumb:disabled { cursor: default; }
+.cover-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cover-text p { margin: 2px 0 12px; font-size: 14px; line-height: 20px; }
+aside .cover-field { margin: 4px 0 16px; }
+.dialog.cover-dialog { width: 640px; max-height: 92vh; }
+.cover-body { padding: 20px; overflow-y: auto; }
+.cover-big { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 10px; background: #000; margin-bottom: 12px; }
+.cover-body input[type="range"] { width: 100%; accent-color: var(--accent); }
+@media (max-width: 860px) { .details { grid-template-columns: minmax(0, 1fr); gap: 20px; } .cover-field { max-width: 320px; } }
 #foot { max-width: 1200px; margin: 0 auto; padding: 20px 40px 32px; display: flex; flex-wrap: wrap; gap: 8px 24px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
 #foot a { color: var(--text2); }
 #foot a:hover { color: var(--text); }

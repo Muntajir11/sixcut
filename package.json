@@ -1,6 +1,6 @@
 {
   "name": "sixcut",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "One raw video in, six platform-ready posts out. A local-first publishing engine for YouTube, Facebook and Instagram.",
   "license": "AGPL-3.0-only",
   "type": "module",

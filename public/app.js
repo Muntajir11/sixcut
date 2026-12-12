@@ -155,6 +155,18 @@ setInterval(async () => {
 }, 2000);
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#modal').replaceChildren(); });
 
+// Outside links open in the person's own default browser, not in the browser that draws this window.
+async function openOutside(address) {
+  const { opened } = await api('POST', '/api/open', { url: address }).catch(() => ({}));
+  if (!opened) window.open(address, '_blank', 'noopener');
+}
+document.addEventListener('click', (e) => {
+  const link = e.target.closest?.('a[target="_blank"]');
+  if (!link) return;
+  e.preventDefault();
+  openOutside(link.href);
+});
+
 // --- dialogs: focus goes in when one opens, stays in while it is open, and returns after ---
 let opener = null;
 function showModal(node) {
@@ -187,7 +199,7 @@ function projectStatus(p) {
 let focus = null;      // full detail of the newest video
 let homeKey = '';      // which card is on screen, so typing is never wiped by a poll
 let trackStamp = '';
-const typedTitles = {}; // what the user typed survives the card redrawing when analysis finishes
+const typed = {}; // per video: the title, description and tags as typed, kept when the card redraws
 const drafts = {};      // and so do the places, the visibility and the time they chose
 
 async function videosView() {
@@ -269,24 +281,32 @@ function drawGuide() {
 
 /** The first thing a new person sees: what this is, and the facts they would otherwise have to dig for. */
 function welcome() {
-  const fact = (term, text) => [h('dt', {}, term), h('dd', {}, text)];
   const done = () => { localStorage.welcomed = '1'; homeKey = ''; };
+  const hop = (name, note, cls = '') => h('div', { className: `hop ${cls}` }, h('b', {}, name), note ? h('span', {}, note) : null);
+  const proof = (text, action) => h('li', {}, h('span', { className: 'tickmark', html: icon('check') }), h('span', {}, text, action ? [' ', action] : null));
   return h('section', { className: 'welcome' },
     h('div', { className: 'welcome-main' },
       h('div', { className: 'welcome-mark', html: BRAND }),
-      h('h1', {}, 'Post one video everywhere, from your own computer'),
-      h('p', {}, 'Sixcut cuts the short clips, writes the captions, fits every shape and posts to YouTube, Facebook and Instagram. There is no Sixcut account to create and nothing to pay.'),
+      h('h1', {}, 'Post everywhere. Privately.'),
+      h('p', {}, 'Sixcut turns one video into posts for YouTube, Facebook and Instagram, and sends them straight from this computer to your own accounts. It is built privacy-first: no Sixcut account, no cloud in the middle, no tracking.'),
       h('div', { className: 'row wrap' },
         h('a', { className: 'btn primary big', href: '#/accounts', onclick: done }, 'Connect your first account'),
-        h('button', { className: 'btn big', onclick: () => { done(); route(); } }, 'Look around first'))),
-    h('div', { className: 'label', role: 'group', 'aria-label': 'The short version' },
-      h('div', { className: 'label-title' }, 'The short version'),
-      h('dl', {},
-        fact('Your videos', 'Go from this computer straight to the platforms you choose. They pass through nobody else.'),
-        fact('Your password', 'Typed on google.com or facebook.com, in your own browser. Sixcut never sees it.'),
-        fact('Your sign-ins', ['Kept in a folder on this computer: ', h('code', {}, state.dataDir)]),
-        fact('What you can check', ['Every connection the app makes is listed under ', h('a', { href: '#/privacy', onclick: done }, 'Privacy'), state.repo ? ', and the code is public.' : '.']),
-        fact('What it costs', 'Free. No credits, no watermark, no upload limit.'))));
+        h('button', { className: 'btn big', onclick: () => { done(); route(); } }, 'Look around first')),
+      h('p', { className: 'welcome-note' }, 'Free and open source. You edit the title, description, tags and thumbnail before anything is posted.')),
+    h('div', { className: 'route' },
+      h('h2', {}, 'The route your video takes'),
+      h('div', { className: 'rlane other' },
+        h('div', { className: 'rname' }, 'Most posting tools'),
+        h('div', { className: 'hops' }, hop('Your computer'), h('i', { className: 'wire' }), hop('Their servers', 'hold your video and your logins', 'mid'), h('i', { className: 'wire' }), hop('Your channels'))),
+      h('div', { className: 'rlane ours' },
+        h('div', { className: 'rname' }, 'Sixcut'),
+        h('div', { className: 'hops' }, hop('This computer', 'your video and sign-ins stay here'), h('i', { className: 'wire' }, h('em', {}, 'direct')),
+          h('div', { className: 'hop marks', 'aria-label': 'YouTube, Facebook and Instagram' }, Object.keys(PLATFORMS).map((id) => mark(id, 'sm'))))),
+      h('ul', { className: 'proofs' },
+        proof('Your password is typed on google.com or facebook.com, in your own browser. Sixcut never sees it.'),
+        proof('Every connection the app makes is listed for you.', h('a', { href: '#/privacy', onclick: done }, 'See the list')),
+        proof('The code is public, so anyone can check all of this.', state.repo ? h('a', { href: state.repo, target: '_blank', rel: 'noopener' }, 'Read the code') : null),
+        proof(['Sign-ins are kept in a folder on this computer: ', h('code', {}, state.dataDir)]))));
 }
 
 /** The empty screen shows the idea itself: one video on the left, the six places it can go on the right. */
@@ -361,10 +381,71 @@ function boardEl(p, platformRow) {
 function frameEl(p, id, inner) {
   const t = state.targets[id];
   const frame = h('span', { className: `frame ${SHAPE[t.profile]}` },
-    p.status === 'ready' ? h('img', { src: `/api/projects/${p.id}/thumb`, alt: '' }) : null,
+    p.status === 'ready' ? h('img', WITH_COVER.includes(id) ? { src: coverUrl(p), 'data-cover': p.id, alt: '' } : { src: `/api/projects/${p.id}/thumb`, alt: '' }) : null,
     // Captions on a vertical clip sit above the area the apps cover, so the little bar shows where.
     t.profile === 'vertical' && p.options.captions !== 'off' ? h('i', { className: 'cap' }) : null, inner ?? null);
   return frame;
+}
+
+const tagList = (text) => text.split(',').map((t) => t.trim().replace(/^#/, '')).filter(Boolean);
+const coverUrl = (p) => `/api/projects/${p.id}/${p.meta.cover ? `cover?v=${p.meta.cover.v}` : 'thumb'}`;
+const WITH_COVER = ['youtube_video', 'facebook_video']; // the places that show a chosen thumbnail
+
+/** The thumbnail of a video: what is chosen now, and a button that opens the chooser. */
+function coverField(p) {
+  const ready = p.status === 'ready';
+  const box = h('div', { className: 'cover-field' });
+  const draw = () => {
+    const c = p.meta.cover;
+    box.replaceChildren(
+      h('button', { type: 'button', className: 'cover-thumb', 'aria-label': 'Choose the thumbnail', disabled: !ready, onclick: () => coverDialog(p, draw) }, ready ? h('img', { src: coverUrl(p), alt: '' }) : null),
+      h('div', { className: 'cover-text' },
+        h('span', { className: 'field-label' }, 'Thumbnail'),
+        h('p', { className: 'dim' }, !ready ? 'You can choose one once the video has been read' : c?.picture ? 'Your own picture' : c ? `The frame at ${tc(c.at, false)}` : 'Not chosen. Each platform picks a frame'),
+        h('button', { type: 'button', className: 'btn', disabled: !ready, onclick: () => coverDialog(p, draw) }, c ? 'Change' : 'Choose')));
+  };
+  draw();
+  return box;
+}
+
+/** Pick the thumbnail: a moment from the video, or a picture from this computer. */
+function coverDialog(p, onChange) {
+  const close = () => $('#modal').replaceChildren();
+  const img = h('img', { className: 'cover-big', alt: 'The thumbnail as chosen now' });
+  const says = h('p', { className: 'dim', 'aria-live': 'polite' });
+  const show = (cover) => {
+    p.meta.cover = cover;
+    img.src = coverUrl(p);
+    says.textContent = cover?.picture ? 'Using your own picture.' : cover ? `Using the frame at ${tc(cover.at, false)}.` : 'Nothing chosen. Each platform picks a frame from the video itself.';
+    document.querySelectorAll(`img[data-cover="${p.id}"]`).forEach((el) => { el.src = coverUrl(p); });
+    onChange();
+  };
+  let timer;
+  const slider = h('input', { type: 'range', min: 0, max: Math.max(p.info.duration - 0.1, 0), step: 0.1, value: p.meta.cover?.at ?? 0, 'aria-label': 'Moment in the video',
+    // The picture is made by the engine, so it waits until the handle has rested for a moment.
+    oninput: () => { clearTimeout(timer); timer = setTimeout(guard(async () => show((await api('POST', `/api/projects/${p.id}/cover`, { at: Number(slider.value) })).cover)), 180); } });
+  const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true, onchange: guard(async () => {
+    if (!file.files[0]) return;
+    const res = await fetch(`/api/projects/${p.id}/cover`, { method: 'PUT', body: file.files[0] });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error);
+    show(json.cover);
+  }) });
+  showModal(h('div', { className: 'overlay', onclick: (e) => { if (e.target.classList.contains('overlay')) close(); } },
+    h('div', { className: 'dialog cover-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Thumbnail' },
+      h('header', {}, h('div', { className: 'row' }, h('h2', { className: 'grow' }, 'Thumbnail'),
+        h('button', { className: 'btn quiet icon-only', 'aria-label': 'Close', html: icon('x'), onclick: close }))),
+      h('div', { className: 'cover-body' },
+        img, says,
+        h('label', { className: 'field' }, h('span', {}, 'Drag to pick a moment from the video'), slider),
+        h('p', { className: 'hint' }, 'Shown on the full video on YouTube and Facebook. Shorts, Reels and Instagram show a frame from the clip itself, because they do not take a picture from an app.')),
+      h('footer', { className: 'row wrap' },
+        h('button', { className: 'btn', onclick: () => file.click() }, 'Use a picture from this computer'), file,
+        h('button', { className: 'btn quiet', onclick: guard(async () => show((await api('DELETE', `/api/projects/${p.id}/cover`)).cover)) }, 'Let each platform choose'),
+        h('span', { className: 'grow' }),
+        h('button', { className: 'btn primary', onclick: close }, 'Done')))));
+  img.src = coverUrl(p);
+  says.textContent = p.meta.cover ? (p.meta.cover.picture ? 'Using your own picture.' : `Using the frame at ${tc(p.meta.cover.at, false)}.`) : 'Nothing chosen yet. Each platform picks a frame from the video itself.';
 }
 
 /** The one-button card: a title, the board of places, when, and Post. */
@@ -374,7 +455,13 @@ function draftCard() {
   // Kept per video, so finishing the analysis (which redraws this card) cannot undo a choice.
   const when = drafts[p.id] ??= { chosen: { ...p.targets }, privacy: p.meta.privacy, later: false, at: '', stagger: 0 };
   const chosen = when.chosen;
-  const title = h('input', { type: 'text', className: 'title-in', value: typedTitles[p.id] ?? p.meta.title, maxLength: 100, placeholder: 'Title', 'aria-label': 'Title', oninput: (e) => { typedTitles[p.id] = e.target.value; } });
+  const text = typed[p.id] ??= { title: p.meta.title, description: p.meta.description, tags: p.meta.tags.join(', ') };
+  const details = () => ({ title: text.title, description: text.description, tags: tagList(text.tags) });
+  // Saved as soon as a field is left, so the same words are there under "Edit clips" and after a restart.
+  const keep = (key) => ({ oninput: (e) => { text[key] = e.target.value; }, onchange: guard(() => api('PATCH', `/api/projects/${p.id}`, { meta: details() })) });
+  const title = h('input', { type: 'text', className: 'title-in', value: text.title, maxLength: 100, placeholder: 'Title', 'aria-label': 'Title', ...keep('title') });
+  const description = h('textarea', { rows: 5, value: text.description, placeholder: 'What the video is about. Links and hashtags are fine.', ...keep('description') });
+  const tags = h('input', { type: 'text', value: text.tags, placeholder: 'travel, vlog, lisbon', ...keep('tags') });
   const privacy = h('select', { 'aria-label': 'YouTube visibility', style: 'width:auto', onchange: (e) => { when.privacy = e.target.value; } }, ['public', 'unlisted', 'private'].map((v) => h('option', { value: v, selected: when.privacy === v }, `YouTube: ${v}`)));
   const count = () => Object.entries(state.targets).filter(([id, t]) => chosen[id] && live[t.platform]).length;
   const go = h('button', { className: 'btn primary big' });
@@ -415,9 +502,10 @@ function draftCard() {
     if (when.later && !when.at) throw new Error('Pick the date and time to post.');
     go.disabled = true;
     try {
-      await api('PATCH', `/api/projects/${p.id}`, { meta: { title: title.value, privacy: privacy.value }, targets: chosen });
+      await api('PATCH', `/api/projects/${p.id}`, { meta: { ...details(), privacy: privacy.value }, targets: chosen });
       await api('POST', `/api/projects/${p.id}/post`, { scheduledAt: when.later ? new Date(when.at).toISOString() : null, stagger: when.later ? when.stagger : 0 });
       delete drafts[p.id];
+      delete typed[p.id];
     } catch (e) { go.disabled = false; throw e; }
     homeKey = '';
     await refresh();
@@ -438,11 +526,16 @@ function draftCard() {
   return h('div', { className: 'card post-card' },
     h('div', { className: 'ruler', 'aria-hidden': 'true' }),
     h('label', { className: 'title-field' }, h('span', { className: 'field-label' }, 'Title'), title),
+    h('div', { className: 'details' },
+      h('div', {},
+        h('label', { className: 'field' }, h('span', {}, 'Description'), description),
+        h('label', { className: 'field' }, h('span', {}, 'Tags, separated by commas'), tags)),
+      coverField(p)),
     board,
     h('div', { className: 'when' },
       h('div', {}, h('span', { className: 'field-label' }, 'When'), h('div', { className: 'seg', role: 'group', 'aria-label': 'When to post' }, nowBtn, laterBtn)),
       later),
-    h('div', { className: 'row wrap act' }, go, privacy, h('a', { className: 'btn quiet', href: `#/video/${p.id}` }, 'Review clips first')),
+    h('div', { className: 'row wrap act' }, go, privacy, h('a', { className: 'btn quiet', href: `#/video/${p.id}` }, 'Edit clips and text per platform')),
     hint);
 }
 
@@ -671,6 +764,7 @@ async function browseDialog(mode) {
 
 // --- one video ---
 async function projectView(id) {
+  delete typed[id]; // this page saves as you type, so the home card must read the saved words again
   project = await api('GET', `/api/projects/${id}`).catch(() => null);
   if (!project) { location.hash = '#/'; return; }
   drawProject();
@@ -850,6 +944,7 @@ function sidePanel() {
       h('label', { className: 'field' }, h('span', {}, 'Title'), title),
       h('label', { className: 'field' }, h('span', {}, 'Description'), description),
       h('label', { className: 'field' }, h('span', {}, 'Tags, separated by commas'), tags),
+      coverField(p),
       h('div', { className: 'row' }, suggestBtn, pro ? null : h('a', { className: 'pro', href: '#/settings', title: 'Part of Sixcut Pro' }, 'Pro'))),
     h('div', { className: 'card' },
       h('h2', {}, 'Format'),
@@ -1245,7 +1340,7 @@ async function accountsView() {
   const pending = (platform, name) => h('div', { className: 'account-body' },
     h('span', { className: 'status busy' }, `Waiting for you to finish signing in to ${name} in your browser`),
     h('div', { className: 'row wrap' },
-      h('button', { className: 'btn', onclick: () => window.open(waiting[platform], '_blank', 'noopener') }, 'Open the sign-in page again'),
+      h('button', { className: 'btn', onclick: () => openOutside(waiting[platform]) }, 'Open the sign-in page again'),
       h('button', { className: 'btn quiet', onclick: () => { delete waiting[platform]; accountsView(); } }, 'Cancel')));
   const problem = (platform) => (s.authError[platform] ? h('div', { className: 'note bad' }, h('p', {}, `The last sign-in did not finish: ${s.authError[platform]}`)) : null);
 

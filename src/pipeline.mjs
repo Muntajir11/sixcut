@@ -155,6 +155,28 @@ export function planOutputs(project) {
   kick();
 }
 
+/** The thumbnail file of a video, or null when the platforms are left to pick a frame. */
+export const coverFile = (project) => (project.meta.cover ? path.join(projectDir(project.id), 'cover.jpg') : null);
+
+/** Set the thumbnail from a moment in the video ({ at }) or a picture file ({ picture }); neither removes it. */
+export async function setCover(project, { at, picture }) {
+  const dir = projectDir(project.id);
+  // 1280 wide at most, which is what YouTube asks for, and small enough to stay under its 2 MB limit.
+  const shape = ['-frames:v', '1', '-vf', "scale='min(1280,iw)':-2", '-q:v', '3', 'cover.jpg'];
+  if (picture) {
+    await ffmpeg(['-i', picture, ...shape], { cwd: dir });
+    project.meta.cover = { picture: true, v: Date.now() };
+  } else if (Number.isFinite(at)) {
+    const t = Math.min(Math.max(at, 0), Math.max((project.info?.duration ?? 0) - 0.1, 0));
+    await ffmpeg(['-ss', String(t), '-i', project.source, ...shape], { cwd: dir });
+    project.meta.cover = { at: t, v: Date.now() };
+  } else {
+    project.meta.cover = null;
+  }
+  save();
+  return { cover: project.meta.cover };
+}
+
 export const outputFile = (project, key) => path.join(projectDir(project.id), project.outputs[key]?.file ?? `${key}.mp4`);
 
 // Windows refuses to delete or replace a file that is open, for example one playing in the browser
@@ -267,6 +289,8 @@ async function publish(post) {
   const job = {
     file, text: postText(project, post.target, project.clips.find((c) => c.id === post.clipId)),
     onProgress: (f) => { post.progress = f; },
+    // Only the full-length video carries the thumbnail; the platforms pick the frame for short clips themselves.
+    cover: t.kind === 'full' && coverFile(project) && fs.existsSync(coverFile(project)) ? coverFile(project) : null,
   };
   const result = post.target === 'facebook_video' ? await meta.uploadFacebookVideo(job)
     : post.target === 'facebook_reel' ? await meta.uploadFacebookReel(job)

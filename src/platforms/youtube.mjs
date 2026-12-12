@@ -74,7 +74,22 @@ async function accessToken() {
 const auth = async () => ({ headers: { Authorization: `Bearer ${await accessToken()}` } });
 
 /** Upload one file. A vertical video of three minutes or less becomes a Short on YouTube's side. */
-export async function upload({ file, text, privacy, isShort, onProgress }) {
+/** Put a custom thumbnail on a video. YouTube allows this only for channels that verified a phone number. */
+export async function setThumbnail(videoId, picture) {
+  const token = await accessToken();
+  const address = `https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${encodeURIComponent(videoId)}`;
+  const body = fs.readFileSync(picture);
+  record(address, body.length);
+  const res = await fetch(address, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'image/jpeg' }, body });
+  if (res.ok) return null;
+  // YouTube writes its reasons with HTML tags in them.
+  const reason = ((await res.json().catch(() => ({}))).error?.message ?? `HTTP ${res.status}`).replace(/<[^>]+>/g, '');
+  return res.status === 403
+    ? 'Posted, but YouTube did not take the thumbnail. Custom thumbnails need a channel with a verified phone number: youtube.com/verify'
+    : `Posted, but YouTube did not take the thumbnail: ${reason}`;
+}
+
+export async function upload({ file, text, privacy, isShort, cover, onProgress }) {
   const token = await accessToken();
   const size = fs.statSync(file).size;
   record('https://www.googleapis.com/upload/youtube/v3/videos', 0);
@@ -102,7 +117,9 @@ export async function upload({ file, text, privacy, isShort, onProgress }) {
   });
   // The bytes are on YouTube at this point, so an odd reply must not look like a failure.
   if (!json?.id) return { remoteId: null, url: 'https://studio.youtube.com', note: 'Uploaded, but YouTube did not send back a link. Find it in YouTube Studio.' };
-  return { remoteId: json.id, url: isShort ? `https://www.youtube.com/shorts/${json.id}` : `https://youtu.be/${json.id}` };
+  // The video is up by now, so a refused thumbnail is a note on the post, never a failed post.
+  const note = cover && !isShort ? await setThumbnail(json.id, cover).catch((e) => `Posted, but the thumbnail could not be sent: ${e.message}`) : null;
+  return { remoteId: json.id, url: isShort ? `https://www.youtube.com/shorts/${json.id}` : `https://youtu.be/${json.id}`, ...(note ? { note } : {}) };
 }
 
 /**

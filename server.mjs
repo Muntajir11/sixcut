@@ -125,6 +125,14 @@ const routes = {
   }),
 
   'GET /api/privacy': () => ({ log: db.network ?? [], dataDir: DATA }),
+  // Outside links go to the person's default browser, not to the browser that draws the app window.
+  'POST /api/open': async (req) => {
+    let address;
+    try { address = new URL(String((await readJson(req)).url)); } catch { throw new HttpError(400, 'That is not a web address.'); }
+    const own = address.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(address.hostname) && address.port === String(PORT);
+    if (address.protocol !== 'https:' && !own) throw new HttpError(400, 'Only web addresses can be opened.');
+    return { opened: await openExternal(address.href) };
+  },
   'POST /api/reveal-data': () => {
     const cmd = process.platform === 'win32' ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open';
     spawn(cmd, [DATA], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
@@ -293,6 +301,17 @@ const routes = {
     res.end(premium.proofReport(p, db.posts.filter((x) => x.projectId === id).map(postView)));
   },
   'GET /api/projects/:id/source': (req, url, { id }, res) => sendFile(req, res, need(getProject(id)).source),
+  'GET /api/projects/:id/cover': (req, url, { id }, res) => sendFile(req, res, jobs.coverFile(need(getProject(id))) ?? path.join(projectDir(id), 'thumb.jpg')),
+  // The thumbnail: a moment in the video ({ at }), or a picture sent as the request body.
+  'POST /api/projects/:id/cover': async (req, url, { id }) => jobs.setCover(need(getProject(id)), { at: Number((await readJson(req)).at) }),
+  'PUT /api/projects/:id/cover': async (req, url, { id }) => {
+    const p = need(getProject(id));
+    if (Number(req.headers['content-length']) > 20 * 1048576) throw new HttpError(400, 'That picture is larger than 20 MB.');
+    const picture = path.join(projectDir(id), 'cover-source');
+    await pump(req, fs.createWriteStream(picture));
+    try { return await jobs.setCover(p, { picture }); } catch { throw new HttpError(400, 'That file could not be read as a picture. Use a JPEG or PNG.'); }
+  },
+  'DELETE /api/projects/:id/cover': (req, url, { id }) => jobs.setCover(need(getProject(id)), {}),
   'GET /api/projects/:id/thumb': (req, url, { id }, res) => sendFile(req, res, path.join(projectDir(need(getProject(id)).id), 'thumb.jpg')),
   'GET /api/projects/:id/output/:key': (req, url, { id, key }, res) => {
     const p = need(getProject(id));

@@ -5,8 +5,8 @@
 <h1 align="center">Sixcut</h1>
 
 <p align="center">
-  <b>Post one video to YouTube, Facebook and Instagram, from your own computer.</b><br>
-  Free and open source. No account, no upload to anyone's server, no watermark.
+  <b>Privacy-first posting: one video to YouTube, Facebook and Instagram, from your own computer.</b><br>
+  Free and open source. No account, no upload to anyone's server, no tracking, no watermark.
 </p>
 
 <p align="center">
@@ -29,6 +29,8 @@ You give it one video. It makes the six posts you would otherwise make by hand, 
   words you want.
 - **Writes the captions** on your computer and keeps them clear of each app's buttons.
 - **Fits every shape**, evens out the sound, and checks each platform's length and size limits.
+- **Lets you edit everything first**: title, description, tags and thumbnail (a moment from the video or
+  your own picture), plus different text per platform if you want it.
 - **Posts now or on a schedule**, all at once or one platform after another.
 - **Tells you when each post is really live**, by asking the platform, and shows you the link.
 

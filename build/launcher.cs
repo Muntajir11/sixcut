@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Sockets;
 using System.Threading;
+using Microsoft.Win32;
 
 static class Launcher
 {
@@ -40,11 +41,34 @@ static class Launcher
         OpenWindow("http://localhost:" + Port);
     }
 
-    // Edge ships with Windows and can show a page as a plain app window: no tabs, no address bar.
-    // It uses the person's normal browser profile, as an installed web app does. A profile of its own
-    // made Edge show its first-run screen, which asks which browser to import data from.
+    // The person's default browser, when it is one that can show a page as a plain app window.
+    static string DefaultBrowser()
+    {
+        try
+        {
+            // Newer Windows 11 keeps the choice under UserChoiceLatest; the older key can still name Edge.
+            const string https = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\";
+            string id = Registry.GetValue(https + @"UserChoiceLatest\ProgId", "ProgId", null) as string
+                ?? Registry.GetValue(https + "UserChoice", "ProgId", null) as string;
+            if (id == null) return null;
+            string cmd = Registry.GetValue(@"HKEY_CLASSES_ROOT\" + id + @"\shell\open\command", null, null) as string;
+            if (cmd == null) return null;
+            string exe = cmd.StartsWith("\"") ? cmd.Substring(1, cmd.IndexOf('"', 1) - 1) : cmd.Split(' ')[0];
+            string name = Path.GetFileName(exe).ToLowerInvariant();
+            bool appWindow = name == "brave.exe" || name == "chrome.exe" || name == "msedge.exe" || name == "vivaldi.exe";
+            return appWindow && File.Exists(exe) ? exe : null;
+        }
+        catch (Exception) { return null; }
+    }
+
+    // A Chromium browser can show a page as a plain app window: no tabs, no address bar. The person's
+    // own default browser is used when it can; otherwise Edge, which ships with Windows. It runs in the
+    // person's normal profile, as an installed web app does. A profile of its own made the browser show
+    // its first-run screen, which asks which browser to import data from.
     static void OpenWindow(string url)
     {
+        string chosen = DefaultBrowser();
+        if (chosen != null) { Process.Start(chosen, "--app=" + url + " --window-size=1360,880"); return; }
         string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
