@@ -41,6 +41,19 @@ export function limitProblem(targetId, { duration, bytes }) {
   return null;
 }
 
+/**
+ * When each platform's posts go out. With a gap, YouTube goes first, then Facebook, then Instagram,
+ * each a gap later, so the creator's audience on one is not hit by all three at once.
+ * @returns {Record<string, number|null>} platform to time in ms, or null for "now"
+ */
+export function staggerTimes(platforms, base, gapMinutes, now = Date.now()) {
+  const order = ['youtube', 'facebook', 'instagram'].filter((p) => platforms.includes(p));
+  return Object.fromEntries(order.map((p, i) => {
+    const gap = i * gapMinutes * 60_000;
+    return [p, base ? base + gap : (gap ? now + gap : null)];
+  }));
+}
+
 const clean = (s) => String(s ?? '').replace(/[<>]/g, '').trim();
 const hashtag = (t) => '#' + t.replace(/^#/, '').replace(/[^\p{L}\p{M}\p{N}_]/gu, '');
 

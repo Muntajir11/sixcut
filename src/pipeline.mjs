@@ -9,7 +9,7 @@ import { ffmpeg, probe } from './ffmpeg.mjs';
 import { measureLevels, findSilences, pickClips, snapToSentences, keepIntervals, waveform } from './analyze.mjs';
 import { buildRender } from './render.mjs';
 import { ensureModel, transcribe, parseSrt, speechEngine } from './captions.mjs';
-import { TARGETS, limitProblem, postText } from './targets.mjs';
+import { TARGETS, limitProblem, postText, staggerTimes } from './targets.mjs';
 import * as youtube from './platforms/youtube.mjs';
 import * as meta from './platforms/meta.mjs';
 
@@ -76,7 +76,7 @@ async function analyze(project) {
     // Autopilot acts once, when the video first arrives. Analysing it again later never publishes by itself.
     project.autopilot = 'off';
     planOutputs(project);
-    if (publish) createPosts(project, {});
+    if (publish) createPosts(project, project.schedule ?? {});
   }
 }
 
@@ -208,11 +208,13 @@ async function render(project, out) {
  * Queue one post per enabled target (and per clip for the short formats).
  * Asking twice never posts twice: a post that is queued, uploading or published is left alone.
  */
-export function createPosts(project, { scheduledAt = null, only = null }) {
+export function createPosts(project, { scheduledAt = null, only = null, stagger = 0 }) {
   planOutputs(project);
   const live = connections();
   const created = [];
   const skipped = [];
+  const going = Object.entries(project.targets).filter(([id, on]) => on && TARGETS[id] && live[TARGETS[id].platform] && (!only || only.includes(id)));
+  const times = staggerTimes(going.map(([id]) => TARGETS[id].platform), scheduledAt, stagger);
   for (const [targetId, on] of Object.entries(project.targets)) {
     const t = TARGETS[targetId];
     if (!on || !t || (only && !only.includes(targetId))) continue;
@@ -227,13 +229,13 @@ export function createPosts(project, { scheduledAt = null, only = null }) {
       // a later Retry could upload on top of this one.
       const again = db.posts.find((p) => p.projectId === project.id && p.target === targetId && p.clipId === seg.id);
       if (again) {
-        Object.assign(again, { status: 'queued', scheduledAt, error: null, note: null, progress: 0 });
+        Object.assign(again, { status: 'queued', scheduledAt: times[t.platform] ?? null, error: null, note: null, progress: 0 });
         created.push(again);
         continue;
       }
       const post = {
         id: newId(), projectId: project.id, target: targetId, clipId: seg.id, outputKey: `${t.profile}-${seg.id}`,
-        status: 'queued', scheduledAt, createdAt: Date.now(), progress: 0, url: null, error: null, note: null,
+        status: 'queued', scheduledAt: times[t.platform] ?? null, createdAt: Date.now(), progress: 0, url: null, error: null, note: null,
       };
       db.posts.unshift(post);
       created.push(post);

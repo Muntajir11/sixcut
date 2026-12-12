@@ -33,7 +33,7 @@ export function authUrl(redirectUri) {
 }
 
 export async function finishAuth({ code, state }, redirectUri) {
-  if (!pending.delete(state)) throw new Error('This sign-in link has expired. Start again from Settings.');
+  if (!pending.delete(state)) throw new Error('This sign-in link has expired. Start again from Accounts.');
   let long;
   if (viaRelay()) {
     long = await api(`${shipped.relay}/meta/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, redirect_uri: redirectUri }) });
@@ -61,12 +61,12 @@ export async function loadPages() {
 
 function requirePage() {
   const p = page();
-  if (!m().userToken || !p) throw new Error('Facebook is not connected. Connect it in Settings.');
+  if (!m().userToken || !p) throw new Error('Facebook is not connected. Connect it under Accounts.');
   return p;
 }
 
 const friendly = (e) => (e.code === 190
-  ? new Error('Your Facebook sign-in has expired. Reconnect Facebook in Settings.') : e);
+  ? new Error('Your Facebook sign-in has expired. Reconnect Facebook under Accounts.') : e);
 
 const form = (fields) => {
   const body = new FormData();

@@ -15,6 +15,7 @@ const ICONS = {
   open: '<path d="M14 5h5v5M19 5l-8 8M11 7H6v11h11v-5"/>',
   chevron: '<path d="M9 6l6 6-6 6"/>',
   theme: '<circle cx="12" cy="12" r="8"/><path d="M12 4v16"/><path d="M12 8l5.5 -2M12 12h8M12 16l5.5 2"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 16.5v.5"/>',
@@ -84,14 +85,15 @@ let sideStamp = '';
 function renderSidebar() {
   const here = location.hash.split('?')[0].split('/')[1] || '';
   // Redraw only on change, so keyboard focus in the header is not lost on every poll.
-  const snapshot = JSON.stringify([here, state.projects.length, state.posts.map((p) => p.status), state.connections]);
+  const snapshot = JSON.stringify([here, state.projects.length, state.posts.map((p) => [p.status, p.scheduledAt]), state.connections]);
   if (snapshot === sideStamp) return;
   sideStamp = snapshot;
   const active = state.posts.filter((p) => ['queued', 'uploading'].includes(p.status)).length;
   const linked = Object.values(state.connections).filter(Boolean).length;
+  const upcoming = state.posts.filter((p) => p.status === 'queued' && p.scheduledAt > Date.now()).length;
   const tab = (href, label, badge, warn) => h('a', { className: 'tab', href, 'aria-current': (here === href.split('/')[1] || (href === '#/' && ['', 'video'].includes(here))) ? 'page' : null },
     label, badge ? h('span', { className: `tab-badge${warn ? ' warn' : ''}` }, badge) : null);
-  $('#nav').replaceChildren(tab('#/', 'Post'), tab('#/queue', 'Queue', active || ''), tab('#/accounts', 'Accounts', linked ? '' : '!', !linked), tab('#/settings', 'Settings'));
+  $('#nav').replaceChildren(tab('#/', 'Post'), tab('#/schedule', 'Schedule', upcoming || ''), tab('#/queue', 'Queue', active || ''), tab('#/accounts', 'Accounts', linked ? '' : '!', !linked), tab('#/settings', 'Settings'));
 }
 
 // Header tools: the privacy log, the guide, and light or dark.
@@ -111,7 +113,7 @@ const AUTOPILOT = {
 };
 
 // --- router ---
-const routes = { '': videosView, video: projectView, queue: queueView, accounts: accountsView, privacy: privacyView, settings: settingsView };
+const routes = { '': videosView, video: projectView, schedule: scheduleView, queue: queueView, accounts: accountsView, privacy: privacyView, settings: settingsView };
 async function route() {
   const [, name = '', id] = location.hash.split('?')[0].split('/');
   project = null;
@@ -132,6 +134,7 @@ setInterval(async () => {
     const name = location.hash.split('?')[0].split('/')[1] || '';
     if (name === '') await videosView();
     else if (name === 'queue') queueView();
+    else if (name === 'schedule' && !$('#modal').childElementCount) scheduleView();
     else if (name === 'video' && project) await pollProject();
     if (offline) toast('Connected again');
     offline = false;
@@ -228,69 +231,158 @@ function drawGuide() {
     h('button', { className: 'btn quiet guide-hide', onclick: () => { localStorage.guideDone = '1'; drawGuide(); } }, 'Hide')));
 }
 
+/** The empty screen shows the idea itself: one video on the left, the six places it can go on the right. */
 function emptyHome() {
-  return h('div', { className: 'drop' },
-    h('div', { className: 'drop-art', 'aria-hidden': 'true' }, ['youtube', 'facebook', 'instagram'].map((id) => mark(id))),
-    h('h2', {}, 'Drop a video here'),
-    h('p', {}, 'Sixcut cuts the short clips, writes the captions, fits every shape and posts to YouTube, Facebook and Instagram. The video goes straight from this computer to your accounts, never through anyone else.'),
-    h('div', { className: 'row wrap', style: 'justify-content:center' },
+  const row = (platform) => h('div', { className: 'prow' },
+    h('div', { className: 'phead' }, mark(platform), h('strong', {}, PLATFORMS[platform])),
+    h('div', { className: 'pouts' }, Object.entries(state.targets).filter(([, t]) => t.platform === platform).map(([, t]) => h('div', { className: 'out' },
+      h('span', { className: `frame ghost ${SHAPE[t.profile]}` }),
+      h('span', { className: 'out-label' }, h('b', {}, kindLabel(platform, t)), h('span', { className: 'mono muted' }, state.profiles[t.profile].label))))));
+  const board = h('div', { className: 'board' }, fanSvg(),
+    h('div', { className: 'source' }, h('button', { className: 'dropbox source-anchor', onclick: () => picker('file') }, h('span', { html: icon('plus') }), h('strong', {}, 'Add a video'), h('span', { className: 'dim' }, 'or drag it here'))),
+    h('div', { className: 'prows' }, Object.keys(PLATFORMS).map(row)));
+  queueMicrotask(() => watchFan(board));
+  return h('div', { className: 'card hero' },
+    h('div', { className: 'ruler', 'aria-hidden': 'true' }),
+    h('h2', {}, 'One video in. Six posts out.'),
+    h('p', { className: 'lede' }, 'Sixcut cuts the short clips, writes the captions, fits every shape and posts to YouTube, Facebook and Instagram. The video goes straight from this computer to your accounts, never through anyone else.'),
+    board,
+    h('div', { className: 'row wrap act' },
       h('button', { className: 'btn primary big', html: icon('plus'), onclick: () => picker('file') }, 'Add video'),
-      h('button', { className: 'btn big', html: icon('folder'), onclick: () => picker('folder') }, 'Watch a folder')),
-    h('p', { className: 'hint' }, 'Or drag a video file anywhere onto this window.'));
+      h('button', { className: 'btn big', html: icon('folder'), onclick: () => picker('folder') }, 'Watch a folder')));
 }
 
 const PLATFORMS = { youtube: 'YouTube', facebook: 'Facebook', instagram: 'Instagram' };
+const SHAPE = { landscape: 'f-land', vertical: 'f-vert', portrait: 'f-port' };
+const kindLabel = (platform, t) => (t.kind === 'full' ? 'Video' : platform === 'youtube' ? 'Shorts' : 'Reels');
 
-/** The one-button card: a title, where it goes, and Post. */
+/** Draw the lines that fan out from the video to each platform. Redrawn when the layout changes. */
+function drawFan(board) {
+  const svg = $('.fan', board);
+  const from = $('.source-anchor', board);
+  if (!svg || !from) return;
+  const b = board.getBoundingClientRect();
+  const s = from.getBoundingClientRect();
+  const x1 = s.right - b.left;
+  const y1 = s.top + s.height / 2 - b.top;
+  svg.setAttribute('viewBox', `0 0 ${b.width} ${b.height}`);
+  svg.innerHTML = [...board.querySelectorAll('.phead .mark')].map((m, i) => {
+    const r = m.getBoundingClientRect();
+    const x2 = r.left - b.left - 8;
+    const y2 = r.top + r.height / 2 - b.top;
+    const dx = Math.max(24, (x2 - x1) * 0.55);
+    return `<path d="M${x1} ${y1} C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2} ${y2}" style="animation-delay:${i * 90}ms"/><circle cx="${x2}" cy="${y2}" r="3"/>`;
+  }).join('');
+}
+function watchFan(board) {
+  drawFan(board);
+  const ro = new ResizeObserver(() => { if (!board.isConnected) return ro.disconnect(); drawFan(board); });
+  ro.observe(board);
+}
+
+// An SVG element has to be made in the SVG namespace, which the small h() helper does not do.
+function fanSvg() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'fan');
+  svg.setAttribute('aria-hidden', 'true');
+  return svg;
+}
+
+/** One picture of where a video goes: the video on the left, three platforms on the right, and each place it lands drawn in its true shape. */
+function boardEl(p, platformRow) {
+  return h('div', { className: 'board' },
+    fanSvg(),
+    h('div', { className: 'source' },
+      h('div', { className: 'thumb-wrap source-anchor' },
+        p.status === 'ready' ? h('img', { src: `/api/projects/${p.id}/thumb`, alt: '' }) : h('div', { className: 'ph' }, 'Reading the video'),
+        p.info ? h('span', { className: 'time-chip mono' }, tc(p.info.duration, false)) : null),
+      h('div', { className: 'dim source-note' }, p.info ? `${p.clips.length} short clip${p.clips.length === 1 ? '' : 's'} found` : p.name)),
+    h('div', { className: 'prows' }, Object.keys(PLATFORMS).map(platformRow)));
+}
+
+function frameEl(p, id, inner) {
+  const t = state.targets[id];
+  const frame = h('span', { className: `frame ${SHAPE[t.profile]}` },
+    p.status === 'ready' ? h('img', { src: `/api/projects/${p.id}/thumb`, alt: '' }) : null,
+    // Captions on a vertical clip sit above the area the apps cover, so the little bar shows where.
+    t.profile === 'vertical' && p.options.captions !== 'off' ? h('i', { className: 'cap' }) : null, inner ?? null);
+  return frame;
+}
+
+/** The one-button card: a title, the board of places, when, and Post. */
 function draftCard() {
   const p = focus;
   const live = state.connections;
   const chosen = { ...p.targets };
-  const title = h('input', { type: 'text', value: typedTitles[p.id] ?? p.meta.title, maxLength: 100, 'aria-label': 'Title', oninput: (e) => { typedTitles[p.id] = e.target.value; } });
+  const title = h('input', { type: 'text', className: 'title-in', value: typedTitles[p.id] ?? p.meta.title, maxLength: 100, placeholder: 'Title', 'aria-label': 'Title', oninput: (e) => { typedTitles[p.id] = e.target.value; } });
   const privacy = h('select', { 'aria-label': 'YouTube visibility', style: 'width:auto' }, ['public', 'unlisted', 'private'].map((v) => h('option', { value: v, selected: p.meta.privacy === v }, `YouTube: ${v}`)));
   const count = () => Object.entries(state.targets).filter(([id, t]) => chosen[id] && live[t.platform]).length;
   const go = h('button', { className: 'btn primary big' });
   const hint = h('p', { className: 'hint' });
+  const when = { later: false, at: '', stagger: 0 };
+
+  const whenText = () => {
+    if (!when.later || !when.at) return '';
+    const t = new Date(when.at);
+    const day = t.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return when.stagger ? `Starts ${day}, then each platform ${when.stagger >= 60 ? `${when.stagger / 60} hour${when.stagger > 60 ? 's' : ''}` : `${when.stagger} minutes`} after the last.` : `Goes out ${day}.`;
+  };
   const label = () => {
     const n = count();
-    go.textContent = n ? `Post to ${n} place${n === 1 ? '' : 's'}` : 'Post';
+    go.textContent = !n ? 'Post' : when.later ? `Schedule ${n} post${n === 1 ? '' : 's'}` : `Post to ${n} place${n === 1 ? '' : 's'}`;
     go.disabled = !n;
-    hint.replaceChildren(n ? 'You can close this window; keep Sixcut running until every post is live.'
-      : h('span', {}, 'Nothing is connected yet. ', h('a', { href: '#/accounts' }, 'Connect YouTube, Facebook or Instagram'), ' to post.'));
+    hint.replaceChildren(!n ? h('span', {}, 'Nothing is connected yet. ', h('a', { href: '#/accounts' }, 'Connect YouTube, Facebook or Instagram'), ' to post.')
+      : when.later ? `${whenText() || 'Pick a time.'} Keep Sixcut running until then; it posts from this computer.` : 'You can close this window; keep Sixcut running until every post is live.');
   };
+
+  // When: now, or later, and optionally one platform after another.
+  const later = h('div', { className: 'later', hidden: true });
+  const at = h('input', { type: 'datetime-local', 'aria-label': 'Date and time', min: localInput(Date.now()), onchange: (e) => { when.at = e.target.value; label(); } });
+  const stagger = h('select', { 'aria-label': 'Gap between platforms', onchange: (e) => { when.stagger = Number(e.target.value); label(); } },
+    [[0, 'All at the same time'], [30, 'One platform every 30 minutes'], [60, 'One platform every hour'], [120, 'One platform every 2 hours']].map(([v, text]) => h('option', { value: v }, text)));
+  const slot = (days, hour) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(hour, 0, 0, 0); return d; };
+  const saturday = slot((6 - new Date().getDay() + 7) % 7 || 7, 10);
+  const quick = [['Today 18:00', slot(0, 18)], ['Tomorrow 09:00', slot(1, 9)], ['Tomorrow 18:00', slot(1, 18)], ['Saturday 10:00', saturday]]
+    .filter(([, d]) => d.getTime() > Date.now() + 600_000);
+  later.append(
+    h('div', { className: 'quick' }, quick.map(([text, d]) => h('button', { type: 'button', className: 'chipbtn', onclick: () => { at.value = localInput(d.getTime()); when.at = at.value; label(); } }, text))),
+    h('div', { className: 'two' }, h('label', { className: 'field' }, h('span', {}, 'Date and time'), at), h('label', { className: 'field' }, h('span', {}, 'Spread across platforms'), stagger)));
+  const setLater = (on) => { when.later = on; later.hidden = !on; nowBtn.setAttribute('aria-pressed', String(!on)); laterBtn.setAttribute('aria-pressed', String(on)); label(); };
+  const nowBtn = h('button', { type: 'button', 'aria-pressed': 'true', onclick: () => setLater(false) }, 'Now');
+  const laterBtn = h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => setLater(true) }, 'Later');
+
   go.addEventListener('click', guard(async () => {
+    if (when.later && !when.at) throw new Error('Pick the date and time to post.');
     go.disabled = true;
-    await api('PATCH', `/api/projects/${p.id}`, { meta: { title: title.value, privacy: privacy.value }, targets: chosen });
-    await api('POST', `/api/projects/${p.id}/post`);
+    try {
+      await api('PATCH', `/api/projects/${p.id}`, { meta: { title: title.value, privacy: privacy.value }, targets: chosen });
+      await api('POST', `/api/projects/${p.id}/post`, { scheduledAt: when.later ? new Date(when.at).toISOString() : null, stagger: when.later || when.stagger ? when.stagger : 0 });
+    } catch (e) { go.disabled = false; throw e; }
     homeKey = '';
     await refresh();
     await videosView();
   }));
-  const route = (platform) => h('div', { className: 'route' }, mark(platform),
-    h('div', { className: 'route-name' }, h('strong', {}, PLATFORMS[platform]),
-      live[platform] ? h('span', { className: 'status good' }, 'Connected') : h('a', { href: '#/accounts' }, 'Connect to post here')),
-    h('div', { className: 'toggles' }, Object.entries(state.targets).filter(([, t]) => t.platform === platform).map(([id, t]) => h('label', { className: 'toggle' },
-      h('input', { type: 'checkbox', checked: chosen[id] && live[platform], disabled: !live[platform], onchange: (e) => { chosen[id] = e.target.checked; label(); } }),
-      h('span', {}, t.kind === 'full' ? 'Video' : (platform === 'youtube' ? 'Shorts' : 'Reels'))))));
-  const clips = p.clips.length;
+
+  const platformRow = (platform) => h('div', { className: 'prow' },
+    h('div', { className: 'phead' }, mark(platform),
+      h('div', {}, h('strong', {}, PLATFORMS[platform]), live[platform] ? h('span', { className: 'status good' }, 'Connected') : h('a', { className: 'connect-link', href: '#/accounts' }, 'Connect to post here'))),
+    h('div', { className: 'pouts' }, Object.entries(state.targets).filter(([, t]) => t.platform === platform).map(([id, t]) => h('label', { className: `out${live[platform] ? '' : ' off'}` },
+      h('input', { type: 'checkbox', checked: Boolean(chosen[id] && live[platform]), disabled: !live[platform], onchange: (e) => { chosen[id] = e.target.checked; label(); } }),
+      frameEl(p, id, h('i', { className: 'tick', html: icon('check') })),
+      h('span', { className: 'out-label' }, h('b', {}, kindLabel(platform, t)), h('span', { className: 'mono muted' }, state.profiles[t.profile].label))))));
+
   label();
+  const board = boardEl(p, platformRow);
+  queueMicrotask(() => watchFan(board));
   return h('div', { className: 'card post-card' },
-    h('div', { className: 'post-media' },
-      h('div', { className: 'thumb-wrap' },
-        p.status === 'ready' ? h('img', { src: `/api/projects/${p.id}/thumb`, alt: '' }) : h('div', { className: 'ph' }, 'Reading the video'),
-        p.info ? h('span', { className: 'time-chip mono' }, tc(p.info.duration, false)) : null),
-      h('div', { className: 'dim', style: 'margin-top:12px' }, p.info ? `${clips} short clip${clips === 1 ? '' : 's'} found` : p.name)),
-    h('div', {},
-      h('label', { className: 'field' }, h('span', {}, 'Title'), title),
-      h('div', { className: 'field-label' }, 'Where it goes'),
-      h('div', { className: 'routes' }, Object.keys(PLATFORMS).map(route)),
-      h('ul', { className: 'plan' },
-        h('li', {}, clips ? `Cut ${clips} short clip${clips === 1 ? '' : 's'} and write the captions` : 'Fit the video to each platform'),
-        h('li', {}, 'Keep captions clear of each app\'s buttons, and check every platform\'s limits'),
-        h('li', {}, 'Upload, then ask each platform to confirm the post is live')),
-      h('div', { className: 'row wrap act' }, go, privacy,
-        h('a', { className: 'btn quiet', href: `#/video/${p.id}` }, 'Review clips first')),
-      hint));
+    h('div', { className: 'ruler', 'aria-hidden': 'true' }),
+    h('label', { className: 'title-field' }, h('span', { className: 'field-label' }, 'Title'), title),
+    board,
+    h('div', { className: 'when' },
+      h('div', {}, h('span', { className: 'field-label' }, 'When'), h('div', { className: 'seg', role: 'group', 'aria-label': 'When to post' }, nowBtn, laterBtn)),
+      later),
+    h('div', { className: 'row wrap act' }, go, privacy, h('a', { className: 'btn quiet', href: `#/video/${p.id}` }, 'Review clips first')),
+    hint);
 }
 
 /** Proof of posting: a printable page of confirmed links, for sponsors and clients. */
@@ -300,7 +392,7 @@ function proofLink(id) {
     : h('a', { className: 'btn quiet', href: '#/settings', title: 'Part of Sixcut Pro' }, 'Proof of posting', h('span', { className: 'pro' }, 'Pro'));
 }
 
-/** After Post: one lane per post, from "getting ready" to a confirmed link. */
+/** After Post: the same board, now showing each place fill up until the platform confirms it. */
 function trackerCard() {
   const p = focus;
   return h('div', { className: 'card' },
@@ -308,7 +400,33 @@ function trackerCard() {
       h('span', { id: 'sum', className: 'sum' }),
       proofLink(p.id),
       h('a', { className: 'btn quiet', href: `#/video/${p.id}` }, 'Open video')),
+    h('div', { id: 'tboard' }),
     h('div', { id: 'track', className: 'lanes' }));
+}
+
+/** What to show for one place (a platform and a shape) from the posts made for it. */
+function placeState(p, id) {
+  const posts = p.posts.filter((x) => x.target === id);
+  if (!posts.length) {
+    const skipped = (p.skipped ?? []).find((s) => s.target === id);
+    if (skipped) return { tone: '', text: /not connected/.test(skipped.reason) ? 'Not connected' : 'Left out', fill: 0, idle: true };
+    return p.targets[id] ? { tone: 'busy', text: 'Waiting', fill: 0 } : { tone: '', text: 'Not selected', fill: 0, idle: true };
+  }
+  const n = posts.length;
+  const confirmed = posts.filter((x) => x.status === 'published' && (!x.check || x.check.state === 'live')).length;
+  const failed = posts.filter((x) => x.status === 'failed').length;
+  const uploading = posts.filter((x) => x.status === 'uploading');
+  const rendering = posts.filter((x) => x.status === 'queued' && p.outputs[x.outputKey]?.status === 'rendering');
+  const scheduled = posts.find((x) => x.status === 'queued' && x.scheduledAt && x.scheduledAt > Date.now());
+  const count = n > 1 ? ` ${confirmed} of ${n}` : '';
+  if (failed) return { tone: 'bad', text: failed === n ? 'Failed' : `${failed} failed`, fill: confirmed / n, failed: true };
+  if (confirmed === n) return { tone: 'good', text: n > 1 ? `${n} live` : 'Live', fill: 1, live: true };
+  if (uploading.length) { const f = (confirmed + uploading.reduce((s, x) => s + x.progress, 0)) / n; return { tone: 'busy', text: `Uploading ${Math.round(f * 100)}%`, fill: f }; }
+  if (posts.some((x) => x.status === 'published')) return { tone: 'busy', text: `Checking${count}`, fill: 0.95 };
+  if (scheduled) return { tone: '', text: `${when(scheduled.scheduledAt)}`, fill: 0, scheduled: true };
+  if (rendering.length) { const f = rendering.reduce((s, x) => s + (p.outputs[x.outputKey].progress ?? 0), 0) / n; return { tone: 'busy', text: `Preparing ${Math.round(f * 100)}%`, fill: f * 0.5 }; }
+  if (posts.every((x) => x.status === 'canceled')) return { tone: '', text: 'Canceled', fill: 0, idle: true };
+  return { tone: 'busy', text: 'Waiting to render', fill: 0 };
 }
 
 function fillTracker() {
@@ -333,7 +451,7 @@ function fillTracker() {
     else if (post.status === 'canceled') Object.assign(row, { tone: '', text: 'Canceled' });
     else if (post.status === 'uploading') Object.assign(row, { text: 'Uploading', bar: post.progress });
     else if (out?.status === 'rendering') Object.assign(row, { text: out.stage || 'Rendering', bar: out.progress });
-    else if (out?.status === 'done') row.text = post.scheduledAt ? `Scheduled for ${when(post.scheduledAt)}` : 'Next to upload';
+    else if (out?.status === 'done') row.text = post.scheduledAt && post.scheduledAt > Date.now() ? `Scheduled for ${when(post.scheduledAt)}` : 'Next to upload';
     else row.text = 'Waiting to render';
     rows.push(row);
   }
@@ -346,11 +464,28 @@ function fillTracker() {
   const sum = $('#sum');
   sum.textContent = posts.length ? (live === posts.length ? `All ${live} confirmed live` : `${live} of ${posts.length} confirmed live`) : '';
   sum.classList.toggle('done', posts.length > 0 && live === posts.length);
-  const snapshot = JSON.stringify(rows.map((r) => [r.name, r.tone, r.text, r.bar === null ? null : Math.round(r.bar * 50), r.post?.url]));
+
+  const places = Object.fromEntries(order.map((id) => [id, placeState(p, id)]));
+  const snapshot = JSON.stringify([rows.map((r) => [r.name, r.tone, r.text, r.bar === null ? null : Math.round(r.bar * 50), r.post?.url]), places]);
   if (snapshot === trackStamp) return;
   trackStamp = snapshot;
+
+  const platformRow = (platform) => h('div', { className: 'prow' },
+    h('div', { className: 'phead' }, mark(platform), h('div', {}, h('strong', {}, PLATFORMS[platform]))),
+    h('div', { className: 'pouts' }, order.filter((id) => state.targets[id].platform === platform).map((id) => {
+      const st = places[id];
+      const frame = frameEl(p, id, h('span', { className: `fill${st.live ? ' full' : ''}`, style: `height:${Math.round(st.fill * 100)}%` }));
+      if (st.live) frame.append(h('i', { className: 'tick show', html: icon('check') }));
+      return h('div', { className: `out${st.idle ? ' off' : ''}`, 'data-state': st.live ? 'live' : st.failed ? 'failed' : '' }, frame,
+        h('span', { className: 'out-label' }, h('b', {}, kindLabel(platform, state.targets[id])), h('span', { className: `status ${st.tone}` }, st.text)));
+    })));
+  const board = boardEl(p, platformRow);
+  $('#tboard').replaceChildren(board);
+  watchFan(board);
+
   const retry = (post) => h('button', { className: 'btn', onclick: guard(async () => { await api('POST', `/api/posts/${post.id}/retry`); await refresh(); await videosView(); }) }, 'Retry');
-  $('#track').replaceChildren(...rows.map((r) => h('div', { className: 'lane' },
+  const detail = rows.filter((r) => r.post?.url || r.post?.status === 'failed' || r.connect || !r.post);
+  $('#track').replaceChildren(...detail.map((r) => h('div', { className: 'lane' },
     r.platform ? mark(r.platform, 'sm') : h('div', { className: 'mark sm neutral', html: icon('film') }),
     h('div', { className: 'lane-main' },
       h('div', { className: 'lane-name' }, r.name),
@@ -382,12 +517,47 @@ window.addEventListener('drop', guard(async (e) => {
 }));
 
 // --- file and folder picker (the server lists the disk; a browser cannot see real paths) ---
+/** Add a video or choose a folder. Uses the system's own dialog; falls back to a list inside the app. */
 async function picker(mode) {
+  const kind = mode === 'folder' ? 'folder' : 'file';
+  let picked;
+  try { picked = await api('POST', '/api/pick', { kind }); } catch { picked = { unsupported: true }; }
+  if (picked.unsupported) return browseDialog(mode);
+  if (picked.canceled || !picked.path) return;
+  if (kind === 'file') {
+    await guard(async () => {
+      await api('POST', '/api/projects', { path: picked.path });
+      homeKey = ''; stamp = '';
+      location.hash === '#/' || location.hash === '' ? route() : (location.hash = '#/');
+    })();
+    return;
+  }
+  // A folder also needs to know what to do with new videos that appear in it.
+  let autopilot = 'render';
+  const close = () => $('#modal').replaceChildren();
+  $('#modal').replaceChildren(h('div', { className: 'overlay', onclick: (e) => { if (e.target.classList.contains('overlay')) close(); } },
+    h('div', { className: 'dialog small', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Watch a folder' },
+      h('header', {}, h('div', { className: 'row' }, h('h2', { className: 'grow' }, 'Watch this folder'), h('button', { className: 'btn quiet icon-only', 'aria-label': 'Close', html: icon('x'), onclick: close })),
+        h('div', { className: 'mono dim', style: 'overflow-wrap:anywhere' }, picked.path)),
+      h('footer', { style: 'border-top:0' },
+        h('label', { className: 'field' }, h('span', {}, 'When a new video appears in this folder'),
+          h('select', { onchange: (e) => { autopilot = e.target.value; } }, Object.entries(AUTOPILOT).map(([v, label]) => h('option', { value: v, selected: v === autopilot }, label)))),
+        h('p', { className: 'hint', style: 'margin:-4px 0 12px' }, 'Videos already in the folder join your library but are not rendered or published until you ask.'),
+        h('button', { className: 'btn primary block big', onclick: guard(async () => {
+          await api('POST', '/api/folders', { path: picked.path, autopilot });
+          close();
+          toast('Watching this folder');
+          await refresh();
+          location.hash.startsWith('#/settings') ? settingsView() : (location.hash === '#/' ? route() : (location.hash = '#/'));
+        }) }, 'Watch this folder')))));
+}
+
+async function browseDialog(mode) {
   let autopilot = 'render';
   const close = () => $('#modal').replaceChildren();
   const show = guard(async (dir) => {
     const list = await api('GET', `/api/fs?dir=${encodeURIComponent(dir)}`);
-    const entry = (name, label, onclick) => h('button', { className: 'nav-item', html: icon(name), onclick }, h('span', { className: 'label' }, label));
+    const entry = (name, label, onclick) => h('button', { className: 'pick', html: icon(name), onclick }, h('span', {}, label));
     const rows = [
       list.parent !== null ? entry('up', 'Up one level', () => show(list.parent)) : null,
       ...list.dirs.map((d) => entry('folder', d.name, () => show(d.path))),
@@ -590,7 +760,7 @@ function sidePanel() {
     const res = await api('POST', `/api/projects/${p.id}/publish`, { scheduledAt: schedule.value ? new Date(schedule.value).toISOString() : null });
     if (res.created.length) toast(`${res.created.length} post${res.created.length === 1 ? '' : 's'} ${schedule.value ? 'scheduled' : 'queued'}`);
     const notConnected = res.skipped.filter((s) => s.reason.includes('not connected'));
-    if (!res.created.length) toast(notConnected.length ? 'Connect a platform in Settings first. You can still render the files and upload them by hand.' : 'Everything here is already queued or published', true);
+    if (!res.created.length) toast(notConnected.length ? 'Connect a platform under Accounts first. You can still render the files and upload them by hand.' : 'Everything here is already queued or published', true);
     await pollProject(true);
   }));
 
@@ -765,6 +935,94 @@ async function appPreview(p, o) {
         h('footer', {}, h('p', { className: 'hint' }, 'The shaded areas are where this app draws its own text and buttons, so anything under them is hard to see. Positions are close, not pixel exact, and the apps change them from time to time.')))));
   };
   show('youtube_short');
+}
+
+// --- schedule: a calendar of what goes out and when ---
+let calMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+let scheduleStamp = '';
+const postTime = (x) => x.publishedAt ?? x.scheduledAt ?? x.createdAt;
+const hhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+
+function postTone(x) {
+  if (x.status === 'failed') return 'bad';
+  if (x.status === 'uploading') return 'busy';
+  if (x.status === 'published') return !x.check || x.check.state === 'live' ? 'live' : 'busy';
+  if (x.status === 'canceled') return 'muted';
+  return 'sched';
+}
+
+function scheduleView(force) {
+  const items = state.posts.filter((x) => x.status !== 'canceled'); // canceled posts stay in the Queue list, not on the calendar
+  const snapshot = JSON.stringify([calMonth.getTime(), items.map((x) => [x.id, x.status, postTime(x), x.check?.state])]);
+  if (!force && snapshot === scheduleStamp && $('.cal')) return;
+  scheduleStamp = snapshot;
+
+  const today = new Date();
+  const start = new Date(calMonth);
+  start.setDate(1 - ((calMonth.getDay() + 6) % 7)); // weeks start on Monday
+  const days = Array.from({ length: 42 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });
+  const byDay = (d) => items.filter((x) => sameDay(new Date(postTime(x)), d)).sort((a, b) => postTime(a) - postTime(b));
+  const chip = (x) => h('button', { className: `cpost ${postTone(x)}`, title: `${x.targetName}: ${x.title}`, onclick: () => postDialog(x) },
+    h('i', { style: `background:${MARKS[x.platform][0]}` }), h('span', { className: 'mono' }, hhmm(postTime(x))), h('span', { className: 'cl' }, x.targetName.replace(/^(YouTube|Facebook|Instagram) /, '').replace(/^./, (c) => c.toUpperCase())));
+
+  const next = items.filter((x) => x.status === 'queued' && x.scheduledAt > Date.now()).sort((a, b) => a.scheduledAt - b.scheduledAt)[0];
+  const step = (n) => () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + n, 1); scheduleView(true); };
+  view.replaceChildren(
+    h('div', { className: 'page-head' }, h('h1', {}, 'Schedule'),
+      h('div', { className: 'row' },
+        h('button', { className: 'btn icon-only', 'aria-label': 'Previous month', html: icon('back'), onclick: step(-1) }),
+        h('strong', { className: 'cal-month' }, calMonth.toLocaleDateString([], { month: 'long', year: 'numeric' })),
+        h('button', { className: 'btn icon-only', 'aria-label': 'Next month', html: icon('chevron'), onclick: step(1) }),
+        h('button', { className: 'btn', onclick: () => { calMonth = new Date(today.getFullYear(), today.getMonth(), 1); scheduleView(true); } }, 'Today'))),
+    h('p', { className: 'lede' }, next ? `Next up: ${next.targetName}, ${new Date(next.scheduledAt).toLocaleString([], { weekday: 'long', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })}. ` : 'Nothing is scheduled. ',
+      'Scheduled posts go out from this computer, so Sixcut must be running (and the computer awake) at that time. To schedule one, press Later on the Post screen.'),
+    h('div', { className: 'cal' },
+      h('div', { className: 'cal-head' }, ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => h('div', {}, d))),
+      h('div', { className: 'cal-grid' }, days.map((d) => {
+        const list = byDay(d);
+        return h('div', { className: `cell${d.getMonth() !== calMonth.getMonth() ? ' out' : ''}${sameDay(d, today) ? ' today' : ''}` },
+          h('div', { className: 'dnum' }, String(d.getDate())),
+          list.slice(0, 3).map(chip),
+          list.length > 3 ? h('button', { className: 'more', onclick: () => dayDialog(d, list) }, `${list.length - 3} more`) : null);
+      }))));
+}
+
+function dayDialog(day, list) {
+  const close = () => $('#modal').replaceChildren();
+  $('#modal').replaceChildren(h('div', { className: 'overlay', onclick: (e) => { if (e.target.classList.contains('overlay')) close(); } },
+    h('div', { className: 'dialog small', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Posts on this day' },
+      h('header', {}, h('div', { className: 'row' }, h('h2', { className: 'grow' }, day.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })),
+        h('button', { className: 'btn quiet icon-only', 'aria-label': 'Close', html: icon('x'), onclick: close }))),
+      h('div', { className: 'list' }, list.map((x) => h('button', { className: 'pick', onclick: () => postDialog(x) },
+        h('i', { className: 'dot', style: `background:${MARKS[x.platform][0]}` }), h('span', {}, `${hhmm(postTime(x))}  ${x.targetName}`)))))));
+}
+
+function postDialog(post) {
+  const close = () => $('#modal').replaceChildren();
+  const editable = ['queued', 'failed', 'canceled'].includes(post.status);
+  const t = postTime(post);
+  const at = h('input', { type: 'datetime-local', value: localInput(t), 'aria-label': 'New date and time' });
+  const done = async (msg) => { close(); toast(msg); await refresh(); scheduleView(true); };
+  const [tone, text] = POST_STATUS[post.status];
+  $('#modal').replaceChildren(h('div', { className: 'overlay', onclick: (e) => { if (e.target.classList.contains('overlay')) close(); } },
+    h('div', { className: 'dialog small', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Post details' },
+      h('header', {}, h('div', { className: 'row' }, mark(post.platform, 'sm'), h('h2', { className: 'grow' }, post.targetName),
+        h('button', { className: 'btn quiet icon-only', 'aria-label': 'Close', html: icon('x'), onclick: close })),
+        h('p', { className: 'dim', style: 'margin-top:8px' }, post.title || post.projectName)),
+      h('div', { style: 'padding:16px 20px' },
+        h('span', { className: `status ${tone}` }, post.check?.text || (post.status === 'queued' && post.scheduledAt ? 'Scheduled' : text)),
+        post.error ? h('p', { className: 'error-text', style: 'margin-top:8px' }, post.error) : null,
+        editable ? h('label', { className: 'field', style: 'margin-top:16px' }, h('span', {}, 'Goes out at'), at) : h('p', { className: 'dim', style: 'margin-top:8px' }, new Date(t).toLocaleString())),
+      h('footer', { className: 'row wrap' },
+        editable ? h('button', { className: 'btn primary', onclick: guard(async () => {
+          if (!at.value) throw new Error('Pick a date and time.');
+          await api('POST', `/api/posts/${post.id}/reschedule`, { scheduledAt: new Date(at.value).toISOString() });
+          await done('Time changed');
+        }) }, 'Save time') : null,
+        editable ? h('button', { className: 'btn', onclick: guard(async () => { await api('POST', `/api/posts/${post.id}/reschedule`, { scheduledAt: null }); await done('Posting now'); }) }, 'Post now') : null,
+        post.status === 'queued' ? h('button', { className: 'btn', onclick: guard(async () => { await api('POST', `/api/posts/${post.id}/cancel`); await done('Canceled'); }) }, 'Cancel post') : null,
+        post.url ? h('a', { className: 'btn', href: post.url, target: '_blank', rel: 'noopener', html: icon('open') }, 'View') : null))));
 }
 
 // --- queue ---

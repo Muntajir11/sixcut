@@ -9,7 +9,7 @@ process.env.SIXCUT_DATA = path.join(os.tmpdir(), `sixcut-test-${process.pid}`);
 
 const { parseLevels, findSilences, pickClips, keepIntervals, snapToSentences } = await import('../src/analyze.mjs');
 const { buildRender } = await import('../src/render.mjs');
-const { postText, limitProblem, COVERED, COVERED_ALL } = await import('../src/targets.mjs');
+const { postText, limitProblem, COVERED, COVERED_ALL, staggerTimes } = await import('../src/targets.mjs');
 const { checkLicense, signLicense } = await import('../src/premium/license.mjs');
 const { srtToText, parseSrt } = await import('../src/captions.mjs');
 
@@ -152,4 +152,17 @@ test('proof report lists only posted items and escapes text', async () => {
   assert.match(html, /Confirmed by the platform/);
   assert.match(html, /1 post /);
   assert.doesNotMatch(html, /hidden/);
+});
+
+test('staggered scheduling spreads platforms in a fixed order', () => {
+  const hour = 3600_000;
+  const base = Date.UTC(2027, 0, 5, 9, 0);
+  // Instagram connected first in the list, but YouTube always goes out first.
+  assert.deepEqual(staggerTimes(['instagram', 'youtube', 'facebook'], base, 60), { youtube: base, facebook: base + hour, instagram: base + 2 * hour });
+  assert.deepEqual(staggerTimes(['facebook', 'instagram'], base, 30), { facebook: base, instagram: base + 1800_000 });
+  // No gap: all at the same time. No time and no gap: all now.
+  assert.deepEqual(staggerTimes(['youtube', 'instagram'], base, 0), { youtube: base, instagram: base });
+  assert.deepEqual(staggerTimes(['youtube', 'instagram'], null, 0), { youtube: null, instagram: null });
+  // A gap with no start time means: the first now, the rest later.
+  assert.deepEqual(staggerTimes(['youtube', 'facebook'], null, 15, 1000), { youtube: null, facebook: 1000 + 15 * 60_000 });
 });

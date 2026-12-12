@@ -47,7 +47,7 @@ export function authUrl(redirectUri) {
 
 export async function finishAuth({ code, state }, redirectUri) {
   const verifier = pending.get(state);
-  if (!verifier) throw new Error('This sign-in link has expired. Start again from Settings.');
+  if (!verifier) throw new Error('This sign-in link has expired. Start again from Accounts.');
   pending.delete(state);
   const tokens = await tokenCall({ code, code_verifier: verifier, grant_type: 'authorization_code', redirect_uri: redirectUri });
   g().tokens = { ...tokens, expires_at: Date.now() + tokens.expires_in * 1000 };
@@ -58,13 +58,13 @@ export async function finishAuth({ code, state }, redirectUri) {
 
 async function accessToken() {
   const t = g().tokens;
-  if (!t?.refresh_token) throw new Error('YouTube is not connected. Connect it in Settings.');
+  if (!t?.refresh_token) throw new Error('YouTube is not connected. Connect it under Accounts.');
   if (t.expires_at - Date.now() > 60_000) return t.access_token;
   let fresh;
   try {
     fresh = await tokenCall({ grant_type: 'refresh_token', refresh_token: t.refresh_token });
   } catch (e) {
-    throw new Error(`YouTube sign-in has expired (${e.message}). Reconnect YouTube in Settings.`);
+    throw new Error(`YouTube sign-in has expired (${e.message}). Reconnect YouTube under Accounts.`);
   }
   g().tokens = { ...t, ...fresh, expires_at: Date.now() + fresh.expires_in * 1000 };
   save();
@@ -91,7 +91,7 @@ export async function upload({ file, text, privacy, isShort, onProgress }) {
   });
   const session = start.headers.get('location');
   if (!start.ok || !session) {
-    if (start.status === 401) throw new Error('YouTube no longer accepts this sign-in. Reconnect YouTube in Settings.');
+    if (start.status === 401) throw new Error('YouTube no longer accepts this sign-in. Reconnect YouTube under Accounts.');
     const body = await start.json().catch(() => ({}));
     throw new Error(body.error?.message || `YouTube refused the upload (HTTP ${start.status}).`);
   }

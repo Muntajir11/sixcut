@@ -13,6 +13,7 @@ import * as meta from './src/platforms/meta.mjs';
 import { TARGETS, PROFILES, COVERED, postText } from './src/targets.mjs';
 import { MODELS, ensureModel, transcribe, srtToText, speechEngine } from './src/captions.mjs';
 import { ffmpegVersion } from './src/ffmpeg.mjs';
+import { pickNative } from './src/pick.mjs';
 
 // Sixcut Pro is optional. The free engine runs the same with the src/premium folder removed.
 const premium = await Promise.all([import('./src/premium/license.mjs'), import('./src/premium/suggest.mjs'), import('./src/premium/report.mjs')])
@@ -93,6 +94,9 @@ const routes = {
   }),
 
   'GET /api/privacy': () => ({ log: db.network ?? [], dataDir: DATA }),
+
+  // The system's own file or folder dialog. The browser cannot show one that returns a real path.
+  'POST /api/pick': async (req) => pickNative((await readJson(req)).kind === 'folder' ? 'folder' : 'file'),
 
   'GET /api/fs': (req, url) => watch.browse(url.searchParams.get('dir') || ''),
 
@@ -179,20 +183,33 @@ const routes = {
 
   'POST /api/projects/:id/publish': async (req, url, { id }) => {
     const p = ready(id);
-    const { scheduledAt, only } = await readJson(req);
-    const when = scheduledAt ? new Date(scheduledAt).getTime() : null;
-    if (scheduledAt && !(when > Date.now())) throw new HttpError(400, 'Pick a time in the future.');
-    return jobs.createPosts(p, { scheduledAt: when, only });
+    const body = await readJson(req);
+    const { when, stagger } = readSchedule(body);
+    return jobs.createPosts(p, { scheduledAt: when, only: body.only ?? null, stagger });
   },
 
   // One click: post to every enabled platform. If the video is still being read, it goes out as soon as it is ready.
-  'POST /api/projects/:id/post': (req, url, { id }) => {
+'POST /api/projects/:id/post': async (req, url, { id }) => {
     const p = need(getProject(id));
     if (p.status === 'error') throw new HttpError(409, p.error);
-    if (p.status === 'ready') return jobs.createPosts(p, {});
+    const { when, stagger } = readSchedule(await readJson(req));
+    if (p.status === 'ready') return jobs.createPosts(p, { scheduledAt: when, stagger });
+    // Still being read: it goes out as soon as it is ready, at the time that was asked for.
     p.autopilot = 'publish';
+    p.schedule = { scheduledAt: when, stagger };
     save();
     return { pending: true };
+  },
+
+  // Move a post that has not gone out yet to another time (null means now).
+  'POST /api/posts/:id/reschedule': async (req, url, { id }) => {
+    const post = need(db.posts.find((x) => x.id === id));
+    if (!['queued', 'failed', 'canceled'].includes(post.status)) throw new HttpError(409, 'This post has already gone out or is uploading.');
+    const { when } = readSchedule(await readJson(req));
+    Object.assign(post, { status: 'queued', scheduledAt: when, error: null, progress: 0 });
+    save();
+    jobs.kick();
+    return postView(post);
   },
 
   'POST /api/projects/:id/suggest': async (req, url, { id }) => {
@@ -326,6 +343,15 @@ const routes = {
   'GET /oauth/meta/start': (req, url, params, res) => startOAuth(res, () => meta.authUrl(`${origin(req)}/oauth/meta/callback`)),
   'GET /oauth/meta/callback': (req, url, params, res) => finishOAuth(res, url, (q) => meta.finishAuth(q, `${origin(req)}/oauth/meta/callback`)),
 };
+
+// { scheduledAt: ISO time or null, stagger: minutes between platforms } from a request body.
+function readSchedule(body) {
+  const when = body.scheduledAt ? new Date(body.scheduledAt).getTime() : null;
+  if (body.scheduledAt && !(when > Date.now() - 60_000)) throw new HttpError(400, 'Pick a time in the future.');
+  const stagger = Number(body.stagger ?? 0);
+  if (!(stagger >= 0 && stagger <= 1440)) throw new HttpError(400, 'The gap between platforms must be between 0 minutes and a day.');
+  return { when: when && when < Date.now() ? Date.now() + 1000 : when, stagger };
+}
 
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => k in obj).map((k) => [k, obj[k]]));
 const redirect = (res, to) => { res.writeHead(302, { Location: to }); res.end(); };

@@ -30,9 +30,13 @@ Then it publishes them, now or on a schedule, straight from your computer to you
    Instagram and Facebook cover with their own text and buttons, and **See it in the app** shows
    each clip with those areas drawn on, before you post.
 5. **Fixes the sound.** Evens out loudness to the level the platforms expect, and can cut dead air.
-6. **Posts in one click.** One title, description and tag set, with different wording per platform
+6. **Posts now or later.** One click sends it everywhere, or press Later to pick a date and time, and
+   optionally spread the platforms out (YouTube first, then Facebook an hour later, then Instagram).
+   The Schedule screen shows everything coming up on a calendar, where you can move, cancel or post any
+   item now. Scheduled posts go out from this computer, so Sixcut must be running at that time.
+7. **Posts in one click.** One title, description and tag set, with different wording per platform
    if you want it. Sixcut respects each platform's limits and tells you when a clip is too long for one.
-7. **Checks it really went live.** After uploading, Sixcut asks the platform about each post and
+8. **Checks it really went live.** After uploading, Sixcut asks the platform about each post and
    only calls it live when the platform confirms it. If YouTube changed the visibility or rejected
    the video, you are told.
 
