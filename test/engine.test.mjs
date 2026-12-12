@@ -9,7 +9,7 @@ process.env.SIXCUT_DATA = path.join(os.tmpdir(), `sixcut-test-${process.pid}`);
 
 const { parseLevels, findSilences, pickClips, keepIntervals } = await import('../src/analyze.mjs');
 const { buildRender } = await import('../src/render.mjs');
-const { postText, limitProblem } = await import('../src/targets.mjs');
+const { postText, limitProblem, COVERED, COVERED_ALL } = await import('../src/targets.mjs');
 const { checkLicense, signLicense } = await import('../src/premium/license.mjs');
 const { srtToText } = await import('../src/captions.mjs');
 
@@ -99,4 +99,17 @@ test('licence keys verify offline and reject tampering', () => {
 
 test('srtToText keeps only the words', () => {
   assert.equal(srtToText('1\n00:00:00,000 --> 00:00:02,000\nHello there\n\n2\n00:00:02,000 --> 00:00:04,000\nfriend\n'), 'Hello there friend');
+});
+
+test('vertical captions are placed clear of every platform\'s buttons', () => {
+  assert.deepEqual(COVERED_ALL, { top: 288, bottom: 672, left: 65, right: 192 });
+  const { args } = buildRender({ src: 'in.mp4', info: { width: 1080, height: 1920, fps: 30, hasAudio: true }, keeps: [[0, 20]], profile: 'vertical', mode: 'blur', normalize: false, srt: 'c.srt', maxBytes: 0, out: 'o.mp4' });
+  const style = args[args.indexOf('-filter_complex') + 1];
+  const px = (name, of, canvas) => (Number(new RegExp(name + '=(\\d+)').exec(style)[1]) / canvas) * of;
+  // The bottom of the caption block must sit above the tallest bottom cover on any platform.
+  for (const c of Object.values(COVERED)) {
+    assert.ok(px('MarginV', 1920, 288) >= c.bottom);
+    assert.ok(px('MarginL', 1080, 384) >= c.left);
+    assert.ok(px('MarginR', 1080, 384) >= c.right);
+  }
 });

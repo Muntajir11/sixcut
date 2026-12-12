@@ -1,7 +1,8 @@
-// YouTube Data API v3: sign in with your own Google OAuth client, then resumable upload.
+// YouTube Data API v3: sign in with Google, then resumable upload.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { db, save } from '../store.mjs';
+import path from 'node:path';
+import { db, save, ROOT } from '../store.mjs';
 import { api, sendFile } from './net.mjs';
 
 const AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -11,15 +12,27 @@ const SCOPE = 'https://www.googleapis.com/auth/youtube.upload https://www.google
 const g = () => db.settings.google;
 export const connected = () => Boolean(g().tokens?.refresh_token);
 
+// One-click sign-in: a build of Sixcut can ship its publisher's Google OAuth client in
+// oauth-client.json, so creators press Connect and never see a key. It must be a "Desktop app"
+// client. Google does not treat a desktop client's secret as confidential; the sign-in is
+// protected by PKCE and by the redirect to this computer. See docs/ONE-CLICK.md.
+let shipped = {};
+try { shipped = JSON.parse(fs.readFileSync(path.join(ROOT, 'oauth-client.json'), 'utf8')).google ?? {}; } catch { /* none shipped */ }
+export const oneClick = () => Boolean(shipped.clientId);
+// A creator's own client, when they have entered one, wins over the shipped one.
+const client = () => (g().clientId
+  ? { client_id: g().clientId, ...(g().clientSecret && { client_secret: g().clientSecret }) }
+  : { client_id: shipped.clientId, ...(shipped.clientSecret && { client_secret: shipped.clientSecret }) });
+
 const pending = new Map(); // state -> PKCE verifier, for sign-ins in flight
 
 export function authUrl(redirectUri) {
-  if (!g().clientId) throw new Error('Enter your Google OAuth client ID first.');
+  if (!client().client_id) throw new Error('Enter your Google OAuth client ID first.');
   const state = crypto.randomBytes(16).toString('hex');
   const verifier = crypto.randomBytes(48).toString('base64url');
   pending.set(state, verifier);
   return AUTH + '?' + new URLSearchParams({
-    client_id: g().clientId, redirect_uri: redirectUri, response_type: 'code', scope: SCOPE,
+    client_id: client().client_id, redirect_uri: redirectUri, response_type: 'code', scope: SCOPE,
     state, code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'),
     code_challenge_method: 'S256', access_type: 'offline', prompt: 'consent',
   });
@@ -32,7 +45,7 @@ export async function finishAuth({ code, state }, redirectUri) {
   const tokens = await api(TOKEN, {
     method: 'POST',
     body: new URLSearchParams({
-      client_id: g().clientId, client_secret: g().clientSecret, code,
+      ...client(), code,
       code_verifier: verifier, grant_type: 'authorization_code', redirect_uri: redirectUri,
     }),
   });
@@ -51,7 +64,7 @@ async function accessToken() {
     fresh = await api(TOKEN, {
       method: 'POST',
       body: new URLSearchParams({
-        client_id: g().clientId, client_secret: g().clientSecret,
+        ...client(),
         grant_type: 'refresh_token', refresh_token: t.refresh_token,
       }),
     });
@@ -94,6 +107,34 @@ export async function upload({ file, text, privacy, isShort, onProgress }) {
   // The bytes are on YouTube at this point, so an odd reply must not look like a failure.
   if (!json?.id) return { remoteId: null, url: 'https://studio.youtube.com', note: 'Uploaded, but YouTube did not send back a link. Find it in YouTube Studio.' };
   return { remoteId: json.id, url: isShort ? `https://www.youtube.com/shorts/${json.id}` : `https://youtu.be/${json.id}` };
+}
+
+/**
+ * Take credentials from an existing YouTube automation instead of signing in through the browser.
+ * The refresh token only works with the client ID and secret that created it, so all three travel together.
+ */
+export async function useEnv(env = process.env) {
+  // GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are the names most existing upload scripts use.
+  const found = {
+    YOUTUBE_CLIENT_ID: env.YOUTUBE_CLIENT_ID || env.GOOGLE_CLIENT_ID,
+    YOUTUBE_CLIENT_SECRET: env.YOUTUBE_CLIENT_SECRET || env.GOOGLE_CLIENT_SECRET,
+    YOUTUBE_REFRESH_TOKEN: env.YOUTUBE_REFRESH_TOKEN,
+  };
+  const { YOUTUBE_CLIENT_ID: id, YOUTUBE_CLIENT_SECRET: secret, YOUTUBE_REFRESH_TOKEN: token } = found;
+  const missing = Object.keys(found).filter((n) => !found[n]);
+  if (missing.length === 3) return null;
+  if (missing.length) return `YouTube: .env is missing ${missing.join(', ')}.`;
+  if (g().clientId !== id || g().clientSecret !== secret || g().tokens?.refresh_token !== token) {
+    Object.assign(g(), { clientId: id, clientSecret: secret, tokens: { refresh_token: token, access_token: '', expires_at: 0 }, channel: null });
+    save();
+  }
+  // Prove the credentials work now, not at the first upload.
+  try { await accessToken(); } catch (e) { return `YouTube: the credentials in .env were rejected. ${e.message}`; }
+  // The channel name needs read access, which an upload-only token does not have. It is only a label.
+  const me = await api('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true', await auth()).catch(() => null);
+  g().channel = me?.items?.[0] ? { id: me.items[0].id, title: me.items[0].snippet.title } : null;
+  save();
+  return `YouTube: connected with the credentials from .env${g().channel ? ` (${g().channel.title})` : ''}.`;
 }
 
 export function disconnect() {

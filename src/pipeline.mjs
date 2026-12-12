@@ -109,6 +109,7 @@ export function planOutputs(project) {
       const captions = wantsCaptions(project, seg.id);
       const sig = crypto.createHash('sha1').update(JSON.stringify([
         seg.start, seg.end, o.reframe, o.normalize, o.trimSilence, captions, captions && db.settings.whisperModel,
+        'captions-clear-of-buttons', // bump when rendering changes, so older files are made again
       ])).digest('hex').slice(0, 12);
       const old = project.outputs[key];
       if (!old || old.sig !== sig || old.status === 'error') {
@@ -176,7 +177,7 @@ async function render(project, out) {
   out.file = file;
   if (old) remove(path.join(dir, old));
   const info = await probe(path.join(dir, file));
-  Object.assign(out, { status: 'done', progress: 1, stage: '', duration: info.duration, bytes: info.bytes, renderedAt: Date.now() });
+  Object.assign(out, { status: 'done', progress: 1, stage: '', captions: Boolean(srt), duration: info.duration, bytes: info.bytes, renderedAt: Date.now() });
 }
 
 /**
@@ -214,6 +215,8 @@ export function createPosts(project, { scheduledAt = null, only = null }) {
       created.push(post);
     }
   }
+  // Kept on the video so the home screen can say why a platform was left out.
+  project.skipped = skipped.filter((s) => !/: already /.test(s.reason));
   save();
   kick();
   return { created, skipped };

@@ -10,7 +10,7 @@ import * as jobs from './src/pipeline.mjs';
 import * as watch from './src/watch.mjs';
 import * as youtube from './src/platforms/youtube.mjs';
 import * as meta from './src/platforms/meta.mjs';
-import { TARGETS, PROFILES, postText } from './src/targets.mjs';
+import { TARGETS, PROFILES, COVERED, postText } from './src/targets.mjs';
 import { MODELS, ensureModel, transcribe, srtToText } from './src/captions.mjs';
 import { ffmpegVersion, hasFilter } from './src/ffmpeg.mjs';
 
@@ -61,7 +61,7 @@ function sendFile(req, res, file) {
 function publicSettings() {
   const s = db.settings;
   return {
-    google: { clientId: s.google.clientId, hasSecret: Boolean(s.google.clientSecret), connected: youtube.connected(), channel: s.google.channel },
+    google: { clientId: s.google.clientId, hasSecret: Boolean(s.google.clientSecret), connected: youtube.connected(), channel: s.google.channel, oneClick: youtube.oneClick() },
     meta: {
       appId: s.meta.appId, hasSecret: Boolean(s.meta.appSecret), connected: meta.facebookConnected(), expiresAt: s.meta.expiresAt,
       pageId: s.meta.pageId, pages: s.meta.pages.map((p) => ({ id: p.id, name: p.name, ig: p.ig })),
@@ -88,7 +88,7 @@ const origin = (req) => `http://${req.headers.host}`;
 
 const routes = {
   'GET /api/state': () => ({
-    settings: publicSettings(), connections: jobs.connections(), targets: TARGETS, profiles: PROFILES, models: MODELS,
+    settings: publicSettings(), connections: jobs.connections(), targets: TARGETS, profiles: PROFILES, covered: COVERED, models: MODELS,
     projects: db.projects.map(summary), posts: db.posts.map(postView), folders: db.folders, dataDir: DATA,
   }),
 
@@ -183,6 +183,16 @@ const routes = {
     return jobs.createPosts(p, { scheduledAt: when, only });
   },
 
+  // One click: post to every enabled platform. If the video is still being read, it goes out as soon as it is ready.
+  'POST /api/projects/:id/post': (req, url, { id }) => {
+    const p = need(getProject(id));
+    if (p.status === 'error') throw new HttpError(409, p.error);
+    if (p.status === 'ready') return jobs.createPosts(p, {});
+    p.autopilot = 'publish';
+    save();
+    return { pending: true };
+  },
+
   'POST /api/projects/:id/suggest': async (req, url, { id }) => {
     const p = ready(id);
     if (!checkLicense(db.settings.licenseKey).valid) throw new HttpError(402, 'Suggestions are part of Sixcut Pro. Add a licence key in Settings.');
@@ -251,7 +261,12 @@ const routes = {
   'PATCH /api/settings': async (req) => {
     const body = await readJson(req);
     const s = db.settings;
-    if (body.google) Object.assign(s.google, pick(body.google, ['clientId', 'clientSecret']));
+    if (body.google) {
+      const next = pick(body.google, ['clientId', 'clientSecret']);
+      // A sign-in belongs to the Google app that issued it, so switching apps ends it.
+      if ('clientId' in next && next.clientId !== s.google.clientId) youtube.disconnect();
+      Object.assign(s.google, next);
+    }
     if (body.meta) Object.assign(s.meta, pick(body.meta, ['appId', 'appSecret', 'pageId']));
     if (body.whisperModel in MODELS) s.whisperModel = body.whisperModel;
     if (body.defaults) Object.assign(s.defaults, pick(body.defaults, ['description', 'tags', 'privacy', 'options', 'targets']));
@@ -340,6 +355,10 @@ server.listen(PORT, '127.0.0.1', async () => {
     console.log(await ffmpegVersion());
     if (!(await hasFilter('whisper'))) console.log('Note: this FFmpeg has no Whisper filter, so captions are unavailable. FFmpeg 8+ full builds include it.');
   } catch (e) { console.error(`\n${e.message}\n`); }
+  // A .env file next to the program can carry YouTube credentials from an automation you already run.
+  try { process.loadEnvFile(path.join(ROOT, '.env')); } catch { /* no .env file */ }
+  const note = await youtube.useEnv();
+  if (note) console.log(note);
   jobs.start();
   watch.start();
   if (!process.env.SIXCUT_NO_OPEN) {

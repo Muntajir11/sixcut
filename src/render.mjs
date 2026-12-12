@@ -1,9 +1,14 @@
 // Builds the ffmpeg command that turns one stretch of the source into one platform-ready MP4.
-import { PROFILES } from './targets.mjs';
+import { PROFILES, COVERED_ALL } from './targets.mjs';
 
+// libass measures subtitles on a 384x288 canvas whatever the video size, so pixel distances on
+// the 1080x1920 frame are converted to that canvas.
+const sub = (px, of, canvas) => Math.ceil((px / of) * canvas);
 const CAPTION_STYLE = {
-  // libass sizes are relative to a 288-line canvas, so these scale with the output height.
-  vertical: 'FontName=Arial,FontSize=11,Bold=1,BorderStyle=1,Outline=1.2,Shadow=0,Alignment=2,MarginV=62,MarginL=24,MarginR=24',
+  // Vertical captions sit just above the area the apps cover at the bottom, and inside the side
+  // columns of buttons, so no platform hides them.
+  vertical: 'FontName=Arial,FontSize=11,Bold=1,BorderStyle=1,Outline=1.2,Shadow=0,Alignment=2,' +
+    `MarginV=${sub(COVERED_ALL.bottom + 24, 1920, 288)},MarginL=${sub(COVERED_ALL.left + 16, 1080, 384)},MarginR=${sub(COVERED_ALL.right + 16, 1080, 384)}`,
   portrait: 'FontName=Arial,FontSize=12,Bold=1,BorderStyle=1,Outline=1.2,Shadow=0,Alignment=2,MarginV=28,MarginL=24,MarginR=24',
   landscape: 'FontName=Arial,FontSize=15,Bold=1,BorderStyle=1,Outline=1.2,Shadow=0,Alignment=2,MarginV=18',
 };

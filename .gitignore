@@ -2,5 +2,7 @@
 data/
 # Licence signing key and owner tools. Never commit this.
 private/
+# Credentials for your own accounts. Never commit this.
+.env
 node_modules/
 *.log

@@ -1,6 +1,6 @@
 # Sixcut
 
-**One raw video in. Six platform-ready posts out. All on your own computer.**
+**Drop a video. Press one button. It is posted to YouTube, Facebook and Instagram, straight from your own computer.**
 
 Sixcut takes a raw recording and turns it into everything you would normally make by hand:
 
@@ -65,9 +65,17 @@ open while you use it; closing it stops Sixcut.
 ### Why do I need my own API keys?
 
 YouTube and Meta only let an *app* upload on your behalf. Hosted tools use their own app and
-route your videos through their servers. Sixcut has no servers, so you create your own small app
-with Google and Meta, which is free and means nobody sits between you and your channel. The setup
-guides walk through every click.
+route your videos through their servers. Sixcut has no servers, so there are two ways to connect:
+
+- **One click.** A build of Sixcut can ship its publisher's Google sign-in. Then you press
+  **Connect YouTube**, choose your channel on Google's own page, and you are done. Your password
+  is typed at Google, never into Sixcut, and the sign-in is stored only on your computer. If your
+  copy shows a single Connect button under Settings, YouTube, it has this.
+- **Your own keys.** You create your own small app with Google or Meta, which is free and means
+  nobody sits between you and your channel. The setup guides walk through every click.
+
+If you publish your own build of Sixcut, [docs/ONE-CLICK.md](docs/ONE-CLICK.md) explains how to
+ship one-click sign-in.
 
 ## Privacy
 

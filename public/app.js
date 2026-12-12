@@ -86,7 +86,7 @@ function renderSidebar() {
   const active = state.posts.filter((p) => ['queued', 'uploading'].includes(p.status)).length;
   const item = (href, name, label, count) => h('a', { className: 'nav-item', href, 'aria-current': (here === href.split('/')[1] || (href === '#/' && here === 'video')) ? 'page' : null, html: icon(name) },
     h('span', { className: 'label' }, label), count ? h('span', { className: 'count mono' }, String(count)) : null);
-  $('#nav').replaceChildren(item('#/', 'film', 'Videos', state.projects.length), item('#/queue', 'queue', 'Queue', active), item('#/settings', 'settings', 'Settings'));
+  $('#nav').replaceChildren(item('#/', 'film', 'Post', state.projects.length), item('#/queue', 'queue', 'Queue', active), item('#/settings', 'settings', 'Settings'));
   $('#folders').replaceChildren(
     ...state.folders.map((f) => h('div', { className: 'nav-item', title: `${f.path}\n${AUTOPILOT[f.autopilot]}`, html: icon('folder') },
       h('span', { className: 'label' }, f.path.split(/[\\/]/).filter(Boolean).pop() || f.path),
@@ -120,7 +120,7 @@ setInterval(async () => {
   try {
     await refresh();
     const name = location.hash.split('?')[0].split('/')[1] || '';
-    if (name === '') videosView();
+    if (name === '') await videosView();
     else if (name === 'queue') queueView();
     else if (name === 'video' && project) await pollProject();
     if (offline) toast('Connected again');
@@ -143,39 +143,163 @@ function projectStatus(p) {
   return done ? ['good', `${done} files ready`] : ['', 'Ready to render'];
 }
 
-function videosView() {
+// --- home: drop a video, press one button, watch it go live everywhere ---
+let focus = null;      // full detail of the newest video
+let homeKey = '';      // which card is on screen, so typing is never wiped by a poll
+let trackStamp = '';
+const typedTitles = {}; // what the user typed survives the card redrawing when analysis finishes
+
+async function videosView() {
+  if (!$('#home')) {
+    view.replaceChildren(
+      h('div', { className: 'page-head' }, h('h1', {}, 'Post'),
+        h('button', { className: 'btn', html: icon('folder'), onclick: () => picker('folder') }, 'Watch a folder'),
+        h('button', { className: 'btn primary', html: icon('plus'), onclick: () => picker('file') }, 'Add video')),
+      h('div', { id: 'home' }), h('div', { id: 'library' }));
+    homeKey = '';
+    stamp = '';
+  }
+  const top = state.projects[0];
+  if (!top) {
+    if (homeKey !== 'empty') { homeKey = 'empty'; $('#home').replaceChildren(emptyHome()); $('#library').replaceChildren(); }
+    return;
+  }
+  focus = await api('GET', `/api/projects/${top.id}`);
+  if (!$('#home')) return; // the user moved to another page while this loaded
+  const started = focus.posts.length > 0 || focus.autopilot === 'publish' || (focus.skipped ?? []).length > 0;
+  const key = `${top.id}:${started ? 'track' : 'draft'}:${focus.status === 'error'}:${focus.status === 'ready'}`;
+  if (key !== homeKey) {
+    homeKey = key;
+    trackStamp = '';
+    $('#home').replaceChildren(started || focus.status === 'error' ? trackerCard() : draftCard());
+  }
+  if ($('#track')) fillTracker();
+
   const snapshot = JSON.stringify(state.projects);
   if (snapshot === stamp) return;
   stamp = snapshot;
-  const head = h('div', { className: 'page-head' }, h('h1', {}, 'Videos'),
-    h('button', { className: 'btn', html: icon('folder'), onclick: () => picker('folder') }, 'Watch a folder'),
-    h('button', { className: 'btn primary', html: icon('plus'), onclick: () => picker('file') }, 'Add video'));
-  if (!state.projects.length) {
-    const fig = (w, ht, label, clip) => h('figure', {}, h('div', { className: `frame${clip ? ' clip' : ''}`, style: `width:${w}px;height:${ht}px` }), h('figcaption', {}, label));
-    view.replaceChildren(head, h('div', { className: 'drop' },
-      h('div', {},
-        h('h2', {}, 'Drop a raw video here'),
-        h('p', {}, 'Sixcut cuts it into a full video and short clips, fits each one to YouTube, Facebook and Instagram, and publishes them for you. Or point it at the folder you record into and it picks up every new video by itself.'),
-        h('div', { className: 'row wrap' },
-          h('button', { className: 'btn primary', html: icon('plus'), onclick: () => picker('file') }, 'Add video'),
-          h('button', { className: 'btn', html: icon('folder'), onclick: () => picker('folder') }, 'Watch a folder'))),
-      h('div', { className: 'six', 'aria-hidden': 'true' },
-        fig(96, 54, 'YouTube'), fig(96, 54, 'Facebook'), fig(64, 80, 'Instagram'),
-        fig(45, 80, 'Short', true), fig(45, 80, 'Reel', true), fig(45, 80, 'Reel', true))));
-    return;
-  }
-  view.replaceChildren(head, h('div', { className: 'card table-card' }, h('table', {},
-    h('thead', {}, h('tr', {}, h('th', {}), h('th', {}, 'Video'), h('th', { className: 'num' }, 'Length'), h('th', { className: 'num' }, 'Clips'), h('th', {}, 'Status'), h('th', {}, 'Added'))),
-    h('tbody', {}, state.projects.map((p) => {
+  $('#library').replaceChildren(...(state.projects.length > 1 ? [h('div', { className: 'card table-card', style: 'margin-top:16px' }, h('table', {},
+    h('thead', {}, h('tr', {}, h('th', {}), h('th', {}, 'Earlier videos'), h('th', { className: 'num' }, 'Length'), h('th', {}, 'Status'), h('th', {}, 'Added'))),
+    h('tbody', {}, state.projects.slice(1).map((p) => {
       const [tone, text] = projectStatus(p);
       return h('tr', { className: 'link', tabIndex: 0, onclick: () => { location.hash = `#/video/${p.id}`; }, onkeydown: (e) => { if (e.key === 'Enter') location.hash = `#/video/${p.id}`; } },
         h('td', { className: 'tight' }, p.status === 'ready' ? h('img', { className: 'thumb', src: `/api/projects/${p.id}/thumb`, alt: '', loading: 'lazy' }) : h('div', { className: 'thumb' })),
         h('td', { className: 'ellipsis' }, p.title || p.name),
         h('td', { className: 'num mono tight' }, p.duration ? tc(p.duration, false) : ''),
-        h('td', { className: 'num mono tight' }, String(p.clips)),
         h('td', { className: 'tight' }, h('span', { className: `status ${tone}` }, text)),
         h('td', { className: 'tight dim' }, when(p.createdAt)));
-    })))));
+    }))))] : []));
+}
+
+function emptyHome() {
+  const fig = (w, ht, label, clip) => h('figure', {}, h('div', { className: `frame${clip ? ' clip' : ''}`, style: `width:${w}px;height:${ht}px` }), h('figcaption', {}, label));
+  return h('div', { className: 'drop' },
+    h('div', {},
+      h('h2', {}, 'Drop a video. Post it everywhere'),
+      h('p', {}, 'One click sends it to YouTube, Facebook and Instagram, as the full video and as short clips with captions. It goes straight from this computer to your accounts: no upload to anyone else, no credits, no watermark.'),
+      h('div', { className: 'row wrap' },
+        h('button', { className: 'btn primary', html: icon('plus'), onclick: () => picker('file') }, 'Add video'),
+        h('button', { className: 'btn', html: icon('folder'), onclick: () => picker('folder') }, 'Watch a folder'))),
+    h('div', { className: 'six', 'aria-hidden': 'true' },
+      fig(96, 54, 'YouTube'), fig(96, 54, 'Facebook'), fig(64, 80, 'Instagram'),
+      fig(45, 80, 'Short', true), fig(45, 80, 'Reel', true), fig(45, 80, 'Reel', true)));
+}
+
+const PLATFORMS = { youtube: 'YouTube', facebook: 'Facebook', instagram: 'Instagram' };
+
+/** The one-button card: a title, where it goes, and Post. */
+function draftCard() {
+  const p = focus;
+  const live = state.connections;
+  const chosen = { ...p.targets };
+  const title = h('input', { type: 'text', value: typedTitles[p.id] ?? p.meta.title, maxLength: 100, 'aria-label': 'Title', oninput: (e) => { typedTitles[p.id] = e.target.value; } });
+  const privacy = h('select', { 'aria-label': 'YouTube visibility', style: 'width:auto' }, ['public', 'unlisted', 'private'].map((v) => h('option', { value: v, selected: p.meta.privacy === v }, `YouTube: ${v}`)));
+  const count = () => Object.entries(state.targets).filter(([id, t]) => chosen[id] && live[t.platform]).length;
+  const go = h('button', { className: 'btn primary big' });
+  const hint = h('p', { className: 'hint' });
+  const label = () => {
+    const n = count();
+    go.textContent = n ? `Post to ${n} place${n === 1 ? '' : 's'}` : 'Post';
+    go.disabled = !n;
+    hint.replaceChildren(n ? 'Sixcut cuts the short clips, adds captions, fits every shape, checks each platform\'s limits and uploads. You can close this page; keep Sixcut running.'
+      : h('span', {}, 'Nothing is connected yet. ', h('a', { href: '#/settings' }, 'Connect YouTube, Facebook or Instagram'), ' to post.'));
+  };
+  go.addEventListener('click', guard(async () => {
+    go.disabled = true;
+    await api('PATCH', `/api/projects/${p.id}`, { meta: { title: title.value, privacy: privacy.value }, targets: chosen });
+    await api('POST', `/api/projects/${p.id}/post`);
+    homeKey = '';
+    await refresh();
+    await videosView();
+  }));
+  const group = (platform) => h('div', { className: 'place' },
+    h('div', { className: 'place-name' }, PLATFORMS[platform],
+      live[platform] ? null : h('a', { className: 'muted', href: '#/settings' }, 'Connect')),
+    Object.entries(state.targets).filter(([, t]) => t.platform === platform).map(([id, t]) => h('label', { className: 'check' },
+      h('input', { type: 'checkbox', checked: chosen[id] && live[platform], disabled: !live[platform], onchange: (e) => { chosen[id] = e.target.checked; label(); } }),
+      t.kind === 'full' ? 'Full video' : (platform === 'youtube' ? 'Shorts' : 'Reels'))));
+  label();
+  return h('div', { className: 'card post-card' },
+    h('div', { className: 'post-media' },
+      p.status === 'ready' ? h('img', { src: `/api/projects/${p.id}/thumb`, alt: '' }) : h('div', { className: 'ph' }, 'Reading the video'),
+      h('div', { className: 'mono muted', style: 'margin-top:8px' }, p.info ? `${tc(p.info.duration, false)}  ·  ${p.clips.length} short clip${p.clips.length === 1 ? '' : 's'} found` : p.name)),
+    h('div', {},
+      h('label', { className: 'field' }, h('span', {}, 'Title'), title),
+      h('div', { className: 'places' }, Object.keys(PLATFORMS).map(group)),
+      h('div', { className: 'row wrap', style: 'margin-top:16px' }, go, privacy,
+        h('a', { className: 'btn quiet', href: `#/video/${p.id}` }, 'Choose clips and captions first')),
+      hint));
+}
+
+/** After Post: one line per post, from "getting ready" to a live link. */
+function trackerCard() {
+  const p = focus;
+  return h('div', { className: 'card' },
+    h('div', { className: 'card-head' }, h('h2', {}, p.meta.title || p.name),
+      h('span', { id: 'sum', className: 'mono dim' }),
+      h('a', { className: 'btn quiet', href: `#/video/${p.id}` }, 'Open video')),
+    h('div', { id: 'track' }));
+}
+
+function fillTracker() {
+  const p = focus;
+  const rows = [];
+  const order = Object.keys(state.targets);
+  if (p.status === 'error') rows.push({ name: 'This video', tone: 'bad', text: p.error });
+  else if (!p.posts.length && !(p.skipped ?? []).length) {
+    rows.push({ name: 'Getting ready', tone: 'busy', text: p.status === 'ready' ? 'Starting' : 'Reading the video and finding the clips' });
+  }
+  const posts = [...p.posts].sort((a, b) => order.indexOf(a.target) - order.indexOf(b.target) || p.clips.findIndex((c) => c.id === a.clipId) - p.clips.findIndex((c) => c.id === b.clipId));
+  for (const post of posts) {
+    const out = p.outputs[post.outputKey];
+    const clip = p.clips.findIndex((c) => c.id === post.clipId);
+    const row = { post, name: post.targetName + (clip >= 0 && p.clips.length > 1 ? `, clip ${clip + 1}` : ''), tone: 'busy', bar: null };
+    if (post.status === 'published') Object.assign(row, { tone: 'good', text: post.note || 'Live' });
+    else if (post.status === 'failed') Object.assign(row, { tone: 'bad', text: post.error });
+    else if (post.status === 'canceled') Object.assign(row, { tone: '', text: 'Canceled' });
+    else if (post.status === 'uploading') Object.assign(row, { text: 'Uploading', bar: post.progress });
+    else if (out?.status === 'rendering') Object.assign(row, { text: out.stage || 'Rendering', bar: out.progress });
+    else if (out?.status === 'done') row.text = post.scheduledAt ? `Scheduled for ${when(post.scheduledAt)}` : 'Next to upload';
+    else row.text = 'Waiting to render';
+    rows.push(row);
+  }
+  for (const s of p.skipped ?? []) {
+    const offline = /not connected/.test(s.reason);
+    rows.push({ name: state.targets[s.target].name, tone: '', connect: offline, text: offline ? 'Not connected, so not posted' : `Left out. ${s.reason.replace(/^[^:]+: /, '')}` });
+  }
+
+  const live = posts.filter((x) => x.status === 'published').length;
+  $('#sum').textContent = posts.length ? (live === posts.length ? `All ${live} live` : `${live} of ${posts.length} live`) : '';
+  const snapshot = JSON.stringify(rows.map((r) => [r.name, r.tone, r.text, r.bar === null ? null : Math.round(r.bar * 50), r.post?.url]));
+  if (snapshot === trackStamp) return;
+  trackStamp = snapshot;
+  const retry = (post) => h('button', { className: 'btn quiet', onclick: guard(async () => { await api('POST', `/api/posts/${post.id}/retry`); await refresh(); await videosView(); }) }, 'Retry');
+  $('#track').replaceChildren(h('table', {}, h('tbody', {}, rows.map((r) => h('tr', {},
+    h('td', { className: 'tight' }, r.name),
+    h('td', {}, h('span', { className: `status ${r.tone}`, style: 'white-space:normal' }, r.text),
+      r.bar !== null && r.bar !== undefined ? h('div', { className: 'bar', style: 'margin-top:4px;max-width:240px' }, h('i', { style: `transform:scaleX(${r.bar})` })) : null),
+    h('td', { className: 'tight' }, r.post?.url ? h('a', { className: 'btn quiet', href: r.post.url, target: '_blank', rel: 'noopener', html: icon('open') }, 'View')
+      : r.post?.status === 'failed' ? retry(r.post) : r.connect ? h('a', { className: 'btn quiet', href: '#/settings' }, 'Connect') : null))))));
 }
 
 // Drag a file anywhere onto the window to add it.
@@ -194,7 +318,7 @@ window.addEventListener('drop', guard(async (e) => {
     if (!res.ok) throw new Error(json.error);
   }
   stamp = '';
-  if ((location.hash.split('/')[1] || '') === '') { await refresh(); videosView(); } else location.hash = '#/';
+  if ((location.hash.split('/')[1] || '') === '') { homeKey = ''; await refresh(); await videosView(); } else location.hash = '#/';
 }));
 
 // --- file and folder picker (the server lists the disk; a browser cannot see real paths) ---
@@ -208,9 +332,9 @@ async function picker(mode) {
       list.parent !== null ? entry('up', 'Up one level', () => show(list.parent)) : null,
       ...list.dirs.map((d) => entry('folder', d.name, () => show(d.path))),
       ...(mode === 'file' ? list.files.map((f) => entry('file', f.name, guard(async () => {
-        const p = await api('POST', '/api/projects', { path: f.path });
+        await api('POST', '/api/projects', { path: f.path });
         close();
-        location.hash = `#/video/${p.id}`;
+        location.hash === '#/' || location.hash === '' ? route() : (location.hash = '#/');
       }))) : []),
     ];
     const videos = list.files.length;
@@ -250,7 +374,7 @@ const patch = guard(async (body) => {
 function drawProject() {
   const p = project;
   const head = h('div', { className: 'page-head' },
-    h('a', { className: 'back', href: '#/', html: icon('back') }, 'Videos'),
+    h('a', { className: 'back', href: '#/', html: icon('back') }, 'Post'),
     h('h1', {}, p.meta.title || p.name),
     h('button', { className: 'btn quiet', html: icon('trash'), onclick: guard(async () => {
       if (!confirm('Remove this video from Sixcut? Rendered files are deleted. Your original video file is not touched.')) return;
@@ -322,6 +446,7 @@ function drawProject() {
           } }, 'Add clip at playhead'))),
       clipsBox),
     h('div', { className: 'card' }, h('div', { className: 'card-head' }, h('h2', {}, 'Files'),
+      h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: showCover, onchange: (e) => { showCover = e.target.checked; drawOutputs(); } }), 'Show what the apps cover'),
       h('span', {}, h('button', { className: 'btn quiet', html: icon('open'), onclick: guard(() => api('POST', `/api/projects/${p.id}/reveal`)) }, 'Open folder'))),
     h('div', { id: 'outputs' })),
     h('div', { className: 'card' }, h('h2', {}, 'Posts'), h('div', { id: 'posts' })));
@@ -431,12 +556,26 @@ function sidePanel() {
       h('p', { className: 'hint' }, 'Scheduled posts go out while Sixcut is running on this computer.')));
 }
 
+// Shade what YouTube, Facebook and Instagram draw over a vertical video, so you can see whether
+// a face or on-screen text would end up behind their buttons.
+let showCover = false;
+function coverBands() {
+  const edge = (name) => Math.max(...Object.values(state.covered).map((c) => c[name]));
+  const band = (style, label) => h('div', { className: 'cover', style }, label ? h('span', {}, label) : null);
+  return [
+    band(`top:0;left:0;right:0;height:${(edge('top') / 1920) * 100}%`, 'Covered'),
+    band(`bottom:0;left:0;right:0;height:${(edge('bottom') / 1920) * 100}%`, 'Covered: caption, buttons'),
+    band(`top:${(edge('top') / 1920) * 100}%;bottom:${(edge('bottom') / 1920) * 100}%;left:0;width:${(edge('left') / 1080) * 100}%`),
+    band(`top:${(edge('top') / 1920) * 100}%;bottom:${(edge('bottom') / 1920) * 100}%;right:0;width:${(edge('right') / 1080) * 100}%`),
+  ];
+}
+
 function drawOutputs() {
   const p = project;
   // Full-length files first, then clips in timeline order.
   const order = (o) => (o.clipId === 'full' ? -1 : p.clips.findIndex((c) => c.id === o.clipId));
   const outs = Object.values(p.outputs).sort((x, y) => order(x) - order(y));
-  const snapshot = JSON.stringify([outs.map((o) => [o.key, o.status, o.sig, o.error, o.stage]), p.posts.map((x) => [x.id, x.status, x.url, x.error, x.scheduledAt])]);
+  const snapshot = JSON.stringify([showCover, outs.map((o) => [o.key, o.status, o.sig, o.error, o.stage]), p.posts.map((x) => [x.id, x.status, x.url, x.error, x.scheduledAt])]);
   if (snapshot !== stamp) {
     stamp = snapshot;
     const users = (o) => Object.entries(state.targets).filter(([id, t]) => p.targets[id] && t.profile === o.profile && (t.kind === 'full') === (o.clipId === 'full')).map(([, t]) => t.name).join(', ');
@@ -446,10 +585,13 @@ function drawOutputs() {
       const ratio = `${prof.w > prof.h ? 'width' : 'height'}:100%;aspect-ratio:${prof.w}/${prof.h}`;
       return h('div', { className: 'output' },
         h('div', { className: 'stage' }, o.status === 'done'
-          ? h('video', { src: `/api/projects/${p.id}/output/${o.key}?v=${o.renderedAt}`, controls: true, preload: 'metadata', style: ratio })
+          ? h('div', { className: 'frame', style: ratio },
+            h('video', { src: `/api/projects/${p.id}/output/${o.key}?v=${o.renderedAt}`, controls: true, preload: 'metadata' }),
+            showCover && o.profile === 'vertical' ? coverBands() : null)
           : h('div', { className: 'ph', style: ratio }, o.status === 'error' ? 'Failed' : prof.label)),
         h('div', { className: 'name' }, h('span', {}, o.clipId === 'full' ? 'Full video' : `Clip ${clipNo}`), h('span', { className: 'mono muted' }, prof.label)),
         o.status === 'done' ? h('div', { className: 'mono muted' }, `${tc(o.duration)}  ·  ${size(o.bytes)}`) : null,
+        o.status === 'done' && o.profile === 'vertical' && o.captions ? h('div', { className: 'status good', style: 'white-space:normal' }, 'Captions clear of the app buttons') : null,
         o.status === 'error' ? h('div', { className: 'error-text' }, o.error) : null,
         o.status === 'pending' ? h('div', { className: 'muted' }, 'Waiting to render') : null,
         o.status === 'rendering' ? [h('div', { className: 'muted', 'data-stage': o.key }, o.stage), h('div', { className: 'bar', style: 'margin-top:8px' }, h('i', { 'data-bar': o.key, style: `transform:scaleX(${o.progress})` }))] : null,
@@ -526,27 +668,44 @@ function settingsView() {
 
   const gId = h('input', { type: 'text', value: s.google.clientId, autocomplete: 'off' });
   const gSecret = secret(s.google.hasSecret);
+  const gBody = () => ({ google: { clientId: gId.value.trim(), ...(gSecret.value && { clientSecret: gSecret.value.trim() }) } });
+  const gStatus = h('span', { className: `side status ${s.google.connected ? 'good' : ''}` }, s.google.connected ? `Connected${s.google.channel ? ` as ${s.google.channel.title}` : ''}` : 'Not connected');
+  const gConnect = s.google.connected
+    ? h('button', { className: 'btn', onclick: guard(async () => { await api('POST', '/api/disconnect/youtube'); await refresh(); settingsView(); }) }, 'Disconnect')
+    : h('button', { className: 'btn primary', onclick: guard(async () => {
+      // Save what is typed first, so Connect works without pressing Save.
+      await api('PATCH', '/api/settings', gBody());
+      location.href = '/oauth/google/start';
+    }) }, 'Connect YouTube');
+  const gFields = h('div', { className: 'two' },
+    h('label', { className: 'field' }, h('span', {}, 'OAuth client ID'), gId),
+    h('label', { className: 'field' }, h('span', {}, 'Client secret'), gSecret));
+  const gSave = h('button', { className: 'btn', onclick: save(gBody) }, 'Save');
+  const gSteps = [
+    h('ol', {},
+      h('li', {}, 'In Google Cloud Console, create a project and enable "YouTube Data API v3".'),
+      h('li', {}, 'Set up the OAuth consent screen (External) and add yourself as a test user.'),
+      h('li', {}, 'Create credentials: OAuth client ID, type "Desktop app". Copy the client ID and secret here and press Save.'),
+      h('li', {}, 'Press Connect YouTube and approve access to your channel.')),
+    h('p', { className: 'hint' }, 'While the Google project is in "Testing", Google signs you out every 7 days. Publish the consent screen to stop that. Step-by-step guide: docs/SETUP-YOUTUBE.md')];
+  // One click when this build ships a Google sign-in; the creator's own keys become an advanced option.
+  const simple = s.google.oneClick && !s.google.clientId;
   const google = h('div', { className: 'card' },
-    h('h2', {}, 'YouTube', h('span', { className: `side status ${s.google.connected ? 'good' : ''}` }, s.google.connected ? `Connected${s.google.channel ? ` as ${s.google.channel.title}` : ''}` : 'Not connected')),
-    h('div', { className: 'two' },
-      h('label', { className: 'field' }, h('span', {}, 'OAuth client ID'), gId),
-      h('label', { className: 'field' }, h('span', {}, 'Client secret'), gSecret)),
-    h('div', { className: 'row' },
-      h('button', { className: 'btn', onclick: save(() => ({ google: { clientId: gId.value.trim(), ...(gSecret.value && { clientSecret: gSecret.value.trim() }) } })) }, 'Save'),
-      s.google.connected
-        ? h('button', { className: 'btn', onclick: guard(async () => { await api('POST', '/api/disconnect/youtube'); await refresh(); settingsView(); }) }, 'Disconnect')
-        : h('button', { className: 'btn primary', onclick: guard(async () => {
-          // Save what is typed first, so Connect works without pressing Save.
-          await api('PATCH', '/api/settings', { google: { clientId: gId.value.trim(), ...(gSecret.value && { clientSecret: gSecret.value.trim() }) } });
-          location.href = '/oauth/google/start';
-        }) }, 'Connect YouTube')),
-    h('details', { className: 'how' }, h('summary', {}, 'Where do I get these?'),
-      h('ol', {},
-        h('li', {}, 'In Google Cloud Console, create a project and enable "YouTube Data API v3".'),
-        h('li', {}, 'Set up the OAuth consent screen (External) and add yourself as a test user.'),
-        h('li', {}, 'Create credentials: OAuth client ID, type "Desktop app". Copy the client ID and secret here and press Save.'),
-        h('li', {}, 'Press Connect YouTube and approve access to your channel.')),
-      h('p', { className: 'hint' }, 'While the Google project is in "Testing", Google signs you out every 7 days. Publish the consent screen to stop that. Step-by-step guide: docs/SETUP-YOUTUBE.md')));
+    h('h2', {}, 'YouTube', gStatus),
+    simple ? [
+      h('p', { className: 'dim', style: 'margin-bottom:12px' }, s.google.connected
+        ? 'Sixcut can upload to this channel and see its name. It cannot see your password or your other Google data, such as Gmail or Drive.'
+        : 'Press Connect and choose your channel on Google\'s own sign-in page. Your password is typed there, never into Sixcut.'),
+      h('div', { className: 'row' }, gConnect,
+        h('a', { className: 'btn quiet', href: 'https://myaccount.google.com/connections', target: '_blank', rel: 'noopener', html: icon('open') }, 'Review access at Google')),
+      h('p', { className: 'hint', style: 'margin-top:12px' }, 'The sign-in is kept on this computer only. You can remove Sixcut\'s access at any time, here or in your Google Account.'),
+      h('details', { className: 'how' }, h('summary', {}, 'Use my own Google app instead'),
+        h('div', { style: 'margin-top:12px' }, gFields, gSave), gSteps),
+    ] : [
+      gFields,
+      h('div', { className: 'row' }, gSave, gConnect),
+      h('details', { className: 'how' }, h('summary', {}, 'Where do I get these?'), gSteps),
+    ]);
 
   const mId = h('input', { type: 'text', value: s.meta.appId, autocomplete: 'off' });
   const mSecret = secret(s.meta.hasSecret);

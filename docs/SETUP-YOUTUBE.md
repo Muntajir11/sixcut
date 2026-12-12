@@ -35,6 +35,15 @@ your channel directly from your computer.
    your own private app: press **Advanced**, then **Go to Sixcut**, and allow access.
 4. You land back in Sixcut and the card shows **Connected as** your channel name.
 
+## Already have a refresh token?
+
+If you already run a YouTube upload script, you can reuse its credentials and skip the steps
+above. Copy `.env.example` to `.env` in the Sixcut folder, fill in the three values, and start
+Sixcut. It checks them at start-up and says in its window whether YouTube accepted them.
+
+The refresh token only works together with the client ID and secret that created it, and it must
+have been granted the `youtube.upload` permission. The `.env` file is ignored by git.
+
 ## Things to know
 
 - **Signed out after 7 days?** While your Google project is in "Testing", Google expires the

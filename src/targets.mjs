@@ -7,6 +7,19 @@ export const PROFILES = {
   portrait: { w: 1080, h: 1350, label: '4:5' },
 };
 
+// The parts of a 1080x1920 vertical frame that each app covers with its own buttons, captions
+// and profile row, in pixels from each edge. YouTube's figures are Google's published Shorts
+// safe zone. Meta publishes its zone as a diagram; these are the commonly cited readings of it
+// (14% top, 35% bottom, 6% sides) and should be rechecked when Meta changes the Reels layout.
+export const COVERED = {
+  youtube: { top: 288, bottom: 672, left: 48, right: 192 },
+  facebook: { top: 270, bottom: 672, left: 65, right: 65 },
+  instagram: { top: 270, bottom: 672, left: 65, right: 65 },
+};
+/** One vertical file goes to all three, so it must clear the largest cover on every edge. */
+export const COVERED_ALL = Object.fromEntries(['top', 'bottom', 'left', 'right']
+  .map((edge) => [edge, Math.max(...Object.values(COVERED).map((c) => c[edge]))]));
+
 const MB = 1024 * 1024;
 
 export const TARGETS = {
