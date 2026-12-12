@@ -14,6 +14,8 @@ const ICONS = {
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   open: '<path d="M14 5h5v5M19 5l-8 8M11 7H6v11h11v-5"/>',
   chevron: '<path d="M9 6l6 6-6 6"/>',
+  theme: '<circle cx="12" cy="12" r="8"/><path d="M12 4v16"/><path d="M12 8l5.5 -2M12 12h8M12 16l5.5 2"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 16.5v.5"/>',
   in: '<path d="M9 5H6v14h3M12 12h8M16 8l4 4-4 4"/>',
   out: '<path d="M15 5h3v14h-3M4 12h8M8 8l4 4-4 4"/>',
 };
@@ -94,6 +96,15 @@ function renderSidebar() {
     h('button', { className: 'nav-item', html: icon('plus'), onclick: () => picker('folder') }, h('span', { className: 'label' }, 'Watch a folder')));
 }
 
+// Sidebar footer: show the guide again, and switch between light and dark.
+$('#side-foot').replaceChildren(
+  h('button', { className: 'nav-item', html: icon('help'), onclick: () => { delete localStorage.guideDone; homeKey = ''; location.hash === '#/' || location.hash === '' ? route() : (location.hash = '#/'); } }, h('span', { className: 'label' }, 'How it works')),
+  h('button', { className: 'nav-item', html: icon('theme'), onclick: () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = localStorage.theme = next;
+    route();
+  } }, h('span', { className: 'label' }, 'Light or dark')));
+
 const AUTOPILOT = {
   render: 'Prepare new videos: analyse and render',
   publish: 'Prepare and publish new videos',
@@ -155,10 +166,11 @@ async function videosView() {
       h('div', { className: 'page-head' }, h('h1', {}, 'Post'),
         h('button', { className: 'btn', html: icon('folder'), onclick: () => picker('folder') }, 'Watch a folder'),
         h('button', { className: 'btn primary', html: icon('plus'), onclick: () => picker('file') }, 'Add video')),
-      h('div', { id: 'home' }), h('div', { id: 'library' }));
+      h('div', { id: 'guide' }), h('div', { id: 'home' }), h('div', { id: 'library' }));
     homeKey = '';
     stamp = '';
   }
+  drawGuide();
   const top = state.projects[0];
   if (!top) {
     if (homeKey !== 'empty') { homeKey = 'empty'; $('#home').replaceChildren(emptyHome()); $('#library').replaceChildren(); }
@@ -189,6 +201,31 @@ async function videosView() {
         h('td', { className: 'tight' }, h('span', { className: `status ${tone}` }, text)),
         h('td', { className: 'tight dim' }, when(p.createdAt)));
     }))))] : []));
+}
+
+/** Three steps for a first-time user. It goes away by itself once a post has gone out. */
+let guideStamp = '';
+function drawGuide() {
+  const connected = Object.values(state.connections).some(Boolean);
+  const hasVideo = state.projects.length > 0;
+  const posted = state.posts.length > 0;
+  const show = !localStorage.guideDone && !(connected && hasVideo && posted);
+  const snapshot = JSON.stringify([show, connected, hasVideo, posted]);
+  if (snapshot === guideStamp && $('#guide').childElementCount === (show ? 1 : 0)) return;
+  guideStamp = snapshot;
+  if (!show) { $('#guide').replaceChildren(); return; }
+  const next = !connected ? 0 : !hasVideo ? 1 : 2;
+  const step = (i, done, title, text, action) => h('div', { className: `step${done ? ' done' : i === next ? ' next' : ''}` },
+    h('div', { className: 'n' }, done ? '✓' : String(i + 1)), h('b', {}, title), h('p', {}, text), !done && i === next ? action : null);
+  $('#guide').replaceChildren(h('div', { className: 'card guide' },
+    h('div', { className: 'card-head' }, h('h2', {}, 'Three steps to your first post'),
+      h('button', { className: 'btn quiet', onclick: () => { localStorage.guideDone = '1'; drawGuide(); } }, 'Hide')),
+    h('div', { className: 'steps' },
+      step(0, connected, 'Connect where you post', 'Sign in to YouTube, Facebook or Instagram once. Sixcut posts for you from this computer; your password is typed on their page, never here.',
+        h('a', { className: 'btn primary', href: '#/settings' }, 'Connect an account')),
+      step(1, hasVideo, 'Add a video', 'Drag a video into this window, or choose one. It stays on your computer. Sixcut finds the short clips and writes the captions.',
+        h('button', { className: 'btn primary', onclick: () => picker('file') }, 'Add video')),
+      step(2, posted, 'Press Post', 'One button sends the full video and the short clips to every place you ticked, and shows you each link when it is live.', null))));
 }
 
 function emptyHome() {
@@ -482,7 +519,7 @@ function drawWave(canvas, wave) {
   canvas.width = w;
   canvas.height = ht;
   const g = canvas.getContext('2d');
-  g.fillStyle = '#4a4a4f';
+  g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--wave').trim();
   if (!wave.length) return;
   const top = Math.max(...wave);
   const bar = w / wave.length;

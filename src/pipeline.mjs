@@ -103,8 +103,11 @@ const segmentOf = (project, clipId) => (clipId === 'full'
   ? { id: 'full', start: 0, end: project.info.duration }
   : project.clips.find((c) => c.id === clipId));
 
+// Captions need an FFmpeg built with Whisper. Without one, videos still render, just uncaptioned.
+let whisper = true;
+hasFilter('whisper').then((yes) => { whisper = yes; }, () => { whisper = false; });
 const wantsCaptions = (project, clipId) =>
-  project.info.hasAudio && (project.options.captions === 'all' || (project.options.captions === 'clips' && clipId !== 'full'));
+  whisper && project.info.hasAudio && (project.options.captions === 'all' || (project.options.captions === 'clips' && clipId !== 'full'));
 
 const keepsOf = (project, seg) => (project.options.trimSilence
   ? keepIntervals(seg.start, seg.end, project.silences) : [[seg.start, seg.end]]);
