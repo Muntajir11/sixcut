@@ -274,7 +274,11 @@ function fillTracker() {
     const out = p.outputs[post.outputKey];
     const clip = p.clips.findIndex((c) => c.id === post.clipId);
     const row = { post, name: post.targetName + (clip >= 0 && p.clips.length > 1 ? `, clip ${clip + 1}` : ''), tone: 'busy', bar: null };
-    if (post.status === 'published') Object.assign(row, { tone: 'good', text: post.note || 'Live' });
+    if (post.status === 'published') {
+      // 'Live' is only claimed once the platform itself has confirmed it.
+      const c = post.check;
+      Object.assign(row, { tone: !c || c.state === 'live' ? 'good' : c.done ? '' : 'busy', text: c?.text || post.note || 'Uploaded', recheck: c?.state === 'unknown' });
+    }
     else if (post.status === 'failed') Object.assign(row, { tone: 'bad', text: post.error });
     else if (post.status === 'canceled') Object.assign(row, { tone: '', text: 'Canceled' });
     else if (post.status === 'uploading') Object.assign(row, { text: 'Uploading', bar: post.progress });
@@ -288,7 +292,7 @@ function fillTracker() {
     rows.push({ name: state.targets[s.target].name, tone: '', connect: offline, text: offline ? 'Not connected, so not posted' : `Left out. ${s.reason.replace(/^[^:]+: /, '')}` });
   }
 
-  const live = posts.filter((x) => x.status === 'published').length;
+  const live = posts.filter((x) => x.status === 'published' && (!x.check || x.check.state === 'live')).length;
   $('#sum').textContent = posts.length ? (live === posts.length ? `All ${live} live` : `${live} of ${posts.length} live`) : '';
   const snapshot = JSON.stringify(rows.map((r) => [r.name, r.tone, r.text, r.bar === null ? null : Math.round(r.bar * 50), r.post?.url]));
   if (snapshot === trackStamp) return;
@@ -298,7 +302,9 @@ function fillTracker() {
     h('td', { className: 'tight' }, r.name),
     h('td', {}, h('span', { className: `status ${r.tone}`, style: 'white-space:normal' }, r.text),
       r.bar !== null && r.bar !== undefined ? h('div', { className: 'bar', style: 'margin-top:4px;max-width:240px' }, h('i', { style: `transform:scaleX(${r.bar})` })) : null),
-    h('td', { className: 'tight' }, r.post?.url ? h('a', { className: 'btn quiet', href: r.post.url, target: '_blank', rel: 'noopener', html: icon('open') }, 'View')
+    h('td', { className: 'tight' }, r.post?.url ? h('div', { className: 'row' },
+      r.recheck ? h('button', { className: 'btn quiet', onclick: guard(async () => { await api('POST', `/api/posts/${r.post.id}/check`); await refresh(); await videosView(); }) }, 'Check again') : null,
+      h('a', { className: 'btn quiet', href: r.post.url, target: '_blank', rel: 'noopener', html: icon('open') }, 'View'))
       : r.post?.status === 'failed' ? retry(r.post) : r.connect ? h('a', { className: 'btn quiet', href: '#/settings' }, 'Connect') : null))))));
 }
 
@@ -635,7 +641,7 @@ function postsTable(posts, withVideo) {
         h('td', { className: 'tight' }, post.targetName),
         h('td', { className: 'ellipsis' }, post.title,
           post.error ? h('div', { className: 'error-text', style: 'white-space:normal' }, post.error) : null,
-          post.note ? h('div', { className: 'hint' }, post.note) : null,
+          post.check?.text || post.note ? h('div', { className: 'hint' }, post.check?.text || post.note) : null,
           post.status === 'uploading' ? h('div', { className: 'bar', style: 'margin-top:4px' }, h('i', { 'data-bar': post.id, style: `transform:scaleX(${post.progress})` })) : null),
         withVideo ? h('td', { className: 'tight dim' }, h('a', { href: `#/video/${post.projectId}` }, post.projectName)) : null,
         h('td', { className: 'tight mono dim' }, time ? when(time) : 'Now'),

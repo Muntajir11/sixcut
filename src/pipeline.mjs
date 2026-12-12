@@ -241,10 +241,46 @@ async function publish(post) {
     : post.target === 'facebook_reel' ? await meta.uploadFacebookReel(job)
       : t.platform === 'instagram' ? await meta.uploadInstagram(job)
         : await youtube.upload({ ...job, privacy: project.meta.privacy, isShort: post.target === 'youtube_short' });
-  Object.assign(post, { status: 'published', progress: 1, publishedAt: Date.now(), ...result });
+  Object.assign(post, { status: 'published', progress: 1, publishedAt: Date.now(), privacy: project.meta.privacy, ...result });
+  // An accepted upload is not proof of a live post, so the platform is asked afterwards.
+  if (post.remoteId) recheck(post);
 }
 
-// --- the two workers ---
+// --- reading posts back from the platform ---
+
+export function recheck(post) {
+  post.check = { done: false, at: Date.now() + 10_000, tries: 0, state: 'processing', text: 'Uploaded. Checking it is live' };
+  save();
+}
+
+async function confirm(post) {
+  const c = post.check;
+  c.tries++;
+  let result;
+  try {
+    result = await (TARGETS[post.target].platform === 'youtube' ? youtube : meta).confirm(post);
+  } catch (e) {
+    // Not being able to ask is not the same as the post being gone, so the post stays published.
+    result = { state: 'processing', text: 'Uploaded. Sixcut could not confirm it yet', unknown: `Sixcut could not confirm this post (${e.message}). Open the link to check` };
+  }
+  if (result.state === 'problem') {
+    Object.assign(post, { status: 'failed', error: result.text, check: { ...c, done: true, state: 'problem', text: result.text } });
+  } else if (result.state === 'live') {
+    post.check = { ...c, done: true, state: 'live', text: result.text, confirmedAt: Date.now() };
+  } else if (c.tries >= 20) {
+    post.check = { ...c, done: true, state: 'unknown', text: result.unknown ?? 'Still processing after ten minutes. Open the link to check' };
+  } else {
+    post.check = { ...c, at: Date.now() + 30_000, text: result.text };
+  }
+}
+
+function nextCheck() {
+  const now = Date.now();
+  const post = db.posts.find((p) => p.status === 'published' && p.check && !p.check.done && p.check.at <= now);
+  return post ? () => confirm(post) : null;
+}
+
+// --- the workers ---
 
 function nextCpuJob() {
   const fresh = db.projects.find((p) => p.status === 'new');
@@ -285,7 +321,7 @@ function nextUpload() {
 }
 
 const MISSED_AFTER = 6 * 3600 * 1000;
-const busy = { cpu: false, upload: false };
+const busy = { cpu: false, upload: false, check: false };
 async function work(lane, next) {
   if (busy[lane]) return;
   const job = next();
@@ -301,6 +337,7 @@ async function work(lane, next) {
 export function kick() {
   work('cpu', nextCpuJob);
   work('upload', nextUpload);
+  work('check', nextCheck);
 }
 
 export function start() {

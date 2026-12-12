@@ -129,6 +129,23 @@ export async function uploadInstagram({ file, text, onProgress }) {
   } catch (e) { throw friendly(e); }
 }
 
+/** What Meta itself says about a post, as { state: 'live' | 'processing' | 'problem', text }. */
+export async function confirm(post) {
+  const p = requirePage();
+  if (post.target.startsWith('instagram')) {
+    // A published Instagram post can be read back by its ID; a failed one cannot.
+    await api(`${G}/${post.remoteId}?fields=id,permalink&access_token=${encodeURIComponent(m().userToken)}`);
+    return { state: 'live', text: 'Confirmed live on Instagram' };
+  }
+  const { status } = await api(`${G}/${post.remoteId}?fields=status&access_token=${encodeURIComponent(p.token)}`);
+  const state = status?.video_status;
+  if (state === 'ready') return { state: 'live', text: 'Confirmed live on Facebook' };
+  if (state === 'error' || state === 'upload_failed' || state === 'expired') {
+    return { state: 'problem', text: `Facebook could not publish this video (${status.processing_phase?.error?.message ?? state}).` };
+  }
+  return { state: 'processing', text: 'Uploaded. Facebook is processing it' };
+}
+
 export function disconnect() {
   Object.assign(m(), { userToken: '', expiresAt: 0, pages: [], pageId: '' });
   save();

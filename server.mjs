@@ -247,6 +247,14 @@ const routes = {
     }
     return {};
   },
+  'POST /api/posts/:id/check': (req, url, { id }) => {
+    const post = need(db.posts.find((p) => p.id === id));
+    if (post.status !== 'published' || !post.remoteId) throw new HttpError(409, 'Only a published post can be checked.');
+    jobs.recheck(post);
+    post.check.at = Date.now();
+    jobs.kick();
+    return {};
+  },
   'POST /api/posts/:id/cancel': (req, url, { id }) => {
     const post = need(db.posts.find((p) => p.id === id));
     if (post.status === 'queued') { post.status = 'canceled'; save(); }

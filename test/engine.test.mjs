@@ -113,3 +113,14 @@ test('vertical captions are placed clear of every platform\'s buttons', () => {
     assert.ok(px('MarginR', 1080, 384) >= c.right);
   }
 });
+
+test('YouTube verdict only says live when YouTube has processed the video', async () => {
+  const { verdict } = await import('../src/platforms/youtube.mjs');
+  const v = (status) => ({ status });
+  assert.equal(verdict(undefined, 'public').state, 'processing');
+  assert.equal(verdict(v({ uploadStatus: 'uploaded', privacyStatus: 'public' }), 'public').state, 'processing');
+  assert.deepEqual(verdict(v({ uploadStatus: 'processed', privacyStatus: 'private' }), 'private'), { state: 'live', text: 'Confirmed live on YouTube (private)' });
+  assert.match(verdict(v({ uploadStatus: 'processed', privacyStatus: 'private' }), 'public').text, /it is private, not public/);
+  assert.match(verdict(v({ uploadStatus: 'rejected', rejectionReason: 'duplicate' }), 'public').text, /rejected this video \(duplicate\)/);
+  assert.equal(verdict(v({ uploadStatus: 'failed', failureReason: 'codec' }), 'public').state, 'problem');
+});

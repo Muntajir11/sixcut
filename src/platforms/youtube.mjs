@@ -110,6 +110,27 @@ export async function upload({ file, text, privacy, isShort, onProgress }) {
 }
 
 /**
+ * What YouTube itself says about an uploaded video, as { state: 'live' | 'processing' | 'problem', text }.
+ * `video` is one item of videos.list?part=status, or undefined when YouTube returned none.
+ */
+export function verdict(video, wanted) {
+  if (!video) return { state: 'processing', text: 'Uploaded. YouTube has not listed it yet' };
+  const s = video.status;
+  if (s.uploadStatus === 'rejected') return { state: 'problem', text: `YouTube rejected this video (${s.rejectionReason ?? 'no reason given'}).` };
+  if (s.uploadStatus === 'failed') return { state: 'problem', text: `YouTube could not process this video (${s.failureReason ?? 'no reason given'}).` };
+  if (s.uploadStatus === 'deleted') return { state: 'problem', text: 'This video has been deleted on YouTube.' };
+  if (s.uploadStatus !== 'processed') return { state: 'processing', text: 'Uploaded. YouTube is processing it' };
+  // YouTube can hold uploads from an unaudited API project as private whatever was asked for.
+  if (wanted && s.privacyStatus !== wanted) return { state: 'live', text: `On YouTube, but it is ${s.privacyStatus}, not ${wanted} as you asked. Change it in YouTube Studio` };
+  return { state: 'live', text: `Confirmed live on YouTube (${s.privacyStatus})` };
+}
+
+export async function confirm(post) {
+  const res = await api(`https://www.googleapis.com/youtube/v3/videos?part=status&id=${encodeURIComponent(post.remoteId)}`, await auth());
+  return verdict(res.items?.[0], post.privacy);
+}
+
+/**
  * Take credentials from an existing YouTube automation instead of signing in through the browser.
  * The refresh token only works with the client ID and secret that created it, so all three travel together.
  */
