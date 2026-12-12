@@ -1,8 +1,8 @@
 // YouTube Data API v3: sign in with Google, then resumable upload.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import path from 'node:path';
-import { db, save, ROOT } from '../store.mjs';
+import { db, save } from '../store.mjs';
+import { shipped as ship } from './shipped.mjs';
 import { api, sendFile } from './net.mjs';
 
 const AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -12,17 +12,23 @@ const SCOPE = 'https://www.googleapis.com/auth/youtube.upload https://www.google
 const g = () => db.settings.google;
 export const connected = () => Boolean(g().tokens?.refresh_token);
 
-// One-click sign-in: a build of Sixcut can ship its publisher's Google OAuth client in
-// oauth-client.json, so creators press Connect and never see a key. It must be a "Desktop app"
-// client. Google does not treat a desktop client's secret as confidential; the sign-in is
-// protected by PKCE and by the redirect to this computer. See docs/ONE-CLICK.md.
-let shipped = {};
-try { shipped = JSON.parse(fs.readFileSync(path.join(ROOT, 'oauth-client.json'), 'utf8')).google ?? {}; } catch { /* none shipped */ }
+// One-click sign-in: a build of Sixcut can ship its publisher's Google sign-in (oauth-client.json).
+// Either a Desktop-app client whose secret Google does not treat as confidential, or just the public
+// client ID plus a relay that holds the secret. A creator's own keys, when entered, win.
+const shipped = ship.google;
 export const oneClick = () => Boolean(shipped.clientId);
-// A creator's own client, when they have entered one, wins over the shipped one.
+const viaRelay = () => Boolean(ship.relay && !g().clientId && !shipped.clientSecret);
 const client = () => (g().clientId
   ? { client_id: g().clientId, ...(g().clientSecret && { client_secret: g().clientSecret }) }
   : { client_id: shipped.clientId, ...(shipped.clientSecret && { client_secret: shipped.clientSecret }) });
+
+/** Ask Google's token endpoint, directly or through the relay that holds the secret. */
+async function tokenCall(params) {
+  if (viaRelay()) {
+    return api(`${ship.relay}/google/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params) });
+  }
+  return api(TOKEN, { method: 'POST', body: new URLSearchParams({ ...client(), ...params }) });
+}
 
 const pending = new Map(); // state -> PKCE verifier, for sign-ins in flight
 
@@ -42,13 +48,7 @@ export async function finishAuth({ code, state }, redirectUri) {
   const verifier = pending.get(state);
   if (!verifier) throw new Error('This sign-in link has expired. Start again from Settings.');
   pending.delete(state);
-  const tokens = await api(TOKEN, {
-    method: 'POST',
-    body: new URLSearchParams({
-      ...client(), code,
-      code_verifier: verifier, grant_type: 'authorization_code', redirect_uri: redirectUri,
-    }),
-  });
+  const tokens = await tokenCall({ code, code_verifier: verifier, grant_type: 'authorization_code', redirect_uri: redirectUri });
   g().tokens = { ...tokens, expires_at: Date.now() + tokens.expires_in * 1000 };
   const me = await api('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true', await auth());
   g().channel = me.items?.[0] ? { id: me.items[0].id, title: me.items[0].snippet.title } : null;
@@ -61,13 +61,7 @@ async function accessToken() {
   if (t.expires_at - Date.now() > 60_000) return t.access_token;
   let fresh;
   try {
-    fresh = await api(TOKEN, {
-      method: 'POST',
-      body: new URLSearchParams({
-        ...client(),
-        grant_type: 'refresh_token', refresh_token: t.refresh_token,
-      }),
-    });
+    fresh = await tokenCall({ grant_type: 'refresh_token', refresh_token: t.refresh_token });
   } catch (e) {
     throw new Error(`YouTube sign-in has expired (${e.message}). Reconnect YouTube in Settings.`);
   }

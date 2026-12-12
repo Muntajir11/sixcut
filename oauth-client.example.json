@@ -1,6 +1,9 @@
 {
+  "relay": "https://sixcut-relay.your-name.workers.dev",
   "google": {
-    "clientId": "",
-    "clientSecret": ""
+    "clientId": ""
+  },
+  "meta": {
+    "appId": ""
   }
 }

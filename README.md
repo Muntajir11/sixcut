@@ -106,8 +106,10 @@ route your videos through their servers. Sixcut has no servers, so there are two
 - **Your own keys.** You create your own small app with Google or Meta, which is free and means
   nobody sits between you and your channel. The setup guides walk through every click.
 
-If you publish your own build of Sixcut, [docs/ONE-CLICK.md](docs/ONE-CLICK.md) explains how to
-ship one-click sign-in.
+If you publish your own build of Sixcut, [docs/ONE-CLICK.md](docs/ONE-CLICK.md) (YouTube) and
+[docs/RELAY.md](docs/RELAY.md) (YouTube, Facebook and Instagram) explain how to ship one-click
+sign-in. Builds that use a relay send the one-time sign-in code, and the token that comes back, through
+the publisher's relay once. Videos never go through it.
 
 ## Privacy
 

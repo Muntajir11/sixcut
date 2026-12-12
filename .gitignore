@@ -8,3 +8,5 @@ node_modules/
 # Built installers
 dist/
 *.log
+# Your own sign-in settings for building a release. Never commit this.
+oauth-client.json

@@ -1,5 +1,8 @@
-/* Sixcut interface. System fonts only: nothing is fetched from the network.
+/* Sixcut interface. Figtree is bundled with the app (public/fonts, SIL Open Font License), so nothing
+   is fetched from the network and the type looks the same on Windows, macOS and Linux.
    Design pass follows unslop by Damir Sokolovsky (@heydamir), CC BY 4.0. */
+@font-face { font-family: "Figtree"; font-weight: 300 900; font-display: swap; src: url("/fonts/figtree-latin-wght-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Figtree"; font-weight: 300 900; font-display: swap; src: url("/fonts/figtree-latin-ext-wght-normal.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 :root {
   /* Light theme. Neutral greys carry the interface; amber marks the one action that matters. */
   --deep: #f4f4f5;
@@ -23,7 +26,7 @@
   --wave: #c4c4c8;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  --sans: "Figtree", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
   color-scheme: light;
 }
@@ -72,7 +75,7 @@ svg.icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-w
 .nav-label { padding: 0 8px; margin: 24px 0 8px; font-size: 12px; line-height: 16px; color: var(--muted); }
 #side-foot { margin-top: auto; }
 .sidebar-note { padding: 12px 8px 0; font-size: 12px; line-height: 16px; color: var(--muted); }
-main { padding: 0 32px 64px; max-width: 1520px; width: 100%; outline: none; }
+main { padding: 0 40px 80px; max-width: 1280px; width: 100%; margin: 0 auto; outline: none; }
 .page-head { display: flex; align-items: center; gap: 12px; height: 80px; }
 .page-head h1 { font-size: 24px; line-height: 32px; font-weight: 600; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .back { display: inline-flex; align-items: center; gap: 4px; color: var(--text2); text-decoration: none; }
@@ -107,7 +110,8 @@ label.field > span, .field-label { display: block; margin-bottom: 4px; font-size
 .card + .card { margin-top: 16px; }
 .card h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin-bottom: 12px; }
 .card h2 .side { float: right; font-weight: 400; }
-.card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.card-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 12px; }
+.card-head h2 { white-space: nowrap; }
 .card-head h2 { margin: 0 auto 0 0; }
 .status { display: inline-flex; align-items: center; gap: 8px; color: var(--text2); white-space: nowrap; }
 .status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
@@ -176,7 +180,7 @@ body.dragging .drop { background: var(--card); }
 .time-in { width: 84px !important; font-family: var(--mono); font-size: 13px; font-variant-numeric: tabular-nums; }
 .outputs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
 .output { background: var(--deep); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
-.output .stage { height: 200px; display: flex; align-items: center; justify-content: center; margin-bottom: 12px; }
+.output .stage { height: 220px; display: flex; align-items: center; justify-content: center; margin-bottom: 12px; }
 .output .stage video, .output .stage .ph { max-width: 100%; max-height: 100%; border-radius: 4px; background: var(--raised); }
 .output .stage .frame { position: relative; max-width: 100%; max-height: 100%; }
 .output .stage .frame video { width: 100%; height: 100%; display: block; }
@@ -214,6 +218,45 @@ body.dragging .drop { background: var(--card); }
 .app-text { font-size: 12px; line-height: 16px; color: #fff; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
 .app-text.muted { color: rgba(255, 255, 255, 0.7); }
 
+/* clips */
+.clips { display: flex; flex-direction: column; gap: 8px; }
+.clip { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }
+.clip-n { width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); display: flex; align-items: center; justify-content: center; font-weight: 600; }
+.clip-times { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.clip-title { grid-column: 2 / 4; }
+
+/* accounts */
+.lede { max-width: 640px; color: var(--text2); margin: -8px 0 24px; }
+.stack { display: flex; flex-direction: column; gap: 16px; max-width: 760px; }
+.stack .card + .card { margin-top: 0; }
+.account-head { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; }
+.account-head .grow { min-width: 160px; }
+.account-head .status { white-space: normal; }
+.account-head h2 { margin: 0; }
+.mark { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none; }
+.account-body, .account > p, .account > div:not(.account-head) { margin-top: 16px; }
+.account-body { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.account-body > p { margin: 0; max-width: 560px; }
+.account .how-body { margin-top: 12px; }
+.account-body .how-body { width: 100%; }
+.account-body [hidden] { display: none; }
+.account > .how-body { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
+.how-steps { list-style: none; counter-reset: step; margin: 16px 0; padding: 0; display: flex; flex-direction: column; gap: 20px; }
+.how-steps li { counter-increment: step; position: relative; padding-left: 40px; }
+.how-steps li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--line-strong); display: flex; align-items: center; justify-content: center; font: 600 13px/1 var(--mono); color: var(--text2); }
+.how-title { font-weight: 600; margin-bottom: 2px; }
+.how-steps p { margin: 0 0 8px; max-width: 520px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 4px 4px 4px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--field); }
+.chip code { border: 0; background: none; padding: 0; overflow-wrap: anywhere; }
+.dropzone { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 24px; text-align: center; border: 1.5px dashed var(--line-strong); border-radius: 12px; background: var(--raised); cursor: pointer; transition: border-color 140ms var(--ease), background-color 140ms var(--ease); }
+.dropzone:hover, .dropzone.over { border-color: var(--accent); background: var(--accent-soft); }
+.dropzone input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.dropzone:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.note { margin-top: 16px; padding: 16px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-soft); display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.note p { margin: 0; }
+.how summary { padding: 4px 0; }
+.how summary:hover { color: var(--text); }
+
 /* settings */
 .settings { max-width: 760px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -242,8 +285,15 @@ code { font-family: var(--mono); font-size: 12px; background: var(--deep); borde
 }
 @media (max-width: 760px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
-  .sidebar { position: static; height: auto; }
-  .sidebar-note { margin-top: 16px; }
+  /* On a narrow window the sidebar becomes a slim bar of tabs, so content starts at the top. */
+  .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
+  .brand { margin: 0 8px 0 0; }
+  #nav, #side-foot { display: flex; flex-wrap: wrap; gap: 2px; margin: 0; }
+  .nav-item { width: auto; margin: 0; padding: 0 10px; }
+  .nav-item .count, .nav-label, #folders, .sidebar-note { display: none; }
+  #side-foot { margin-left: auto; }
+  #side-foot .label { display: none; }
+  .page-head { height: 64px; flex-wrap: wrap; }
   main { padding: 0 16px 48px; }
   .drop { grid-template-columns: minmax(0, 1fr); padding: 32px 20px; }
   .two { grid-template-columns: 1fr; }

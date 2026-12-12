@@ -15,6 +15,7 @@ const ICONS = {
   open: '<path d="M14 5h5v5M19 5l-8 8M11 7H6v11h11v-5"/>',
   chevron: '<path d="M9 6l6 6-6 6"/>',
   theme: '<circle cx="12" cy="12" r="8"/><path d="M12 4v16"/><path d="M12 8l5.5 -2M12 12h8M12 16l5.5 2"/>',
+  user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 16.5v.5"/>',
   in: '<path d="M9 5H6v14h3M12 12h8M16 8l4 4-4 4"/>',
   out: '<path d="M15 5h3v14h-3M4 12h8M8 8l4 4-4 4"/>',
@@ -88,7 +89,7 @@ function renderSidebar() {
   const active = state.posts.filter((p) => ['queued', 'uploading'].includes(p.status)).length;
   const item = (href, name, label, count) => h('a', { className: 'nav-item', href, 'aria-current': (here === href.split('/')[1] || (href === '#/' && here === 'video')) ? 'page' : null, html: icon(name) },
     h('span', { className: 'label' }, label), count ? h('span', { className: 'count mono' }, String(count)) : null);
-  $('#nav').replaceChildren(item('#/', 'film', 'Post', state.projects.length), item('#/queue', 'queue', 'Queue', active), item('#/settings', 'settings', 'Settings'));
+  $('#nav').replaceChildren(item('#/', 'film', 'Post', state.projects.length), item('#/queue', 'queue', 'Queue', active), item('#/accounts', 'user', 'Accounts', Object.values(state.connections).filter(Boolean).length ? `${Object.values(state.connections).filter(Boolean).length} of 3` : ''), item('#/settings', 'settings', 'Settings'));
   $('#folders').replaceChildren(
     ...state.folders.map((f) => h('div', { className: 'nav-item', title: `${f.path}\n${AUTOPILOT[f.autopilot]}`, html: icon('folder') },
       h('span', { className: 'label' }, f.path.split(/[\\/]/).filter(Boolean).pop() || f.path),
@@ -98,8 +99,8 @@ function renderSidebar() {
 
 // Sidebar footer: show the guide again, and switch between light and dark.
 $('#side-foot').replaceChildren(
-  h('button', { className: 'nav-item', html: icon('help'), onclick: () => { delete localStorage.guideDone; homeKey = ''; location.hash === '#/' || location.hash === '' ? route() : (location.hash = '#/'); } }, h('span', { className: 'label' }, 'How it works')),
-  h('button', { className: 'nav-item', html: icon('theme'), onclick: () => {
+  h('button', { className: 'nav-item', 'aria-label': 'How it works', title: 'How it works', html: icon('help'), onclick: () => { delete localStorage.guideDone; homeKey = ''; location.hash === '#/' || location.hash === '' ? route() : (location.hash = '#/'); } }, h('span', { className: 'label' }, 'How it works')),
+  h('button', { className: 'nav-item', 'aria-label': 'Light or dark', title: 'Light or dark', html: icon('theme'), onclick: () => {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = localStorage.theme = next;
     route();
@@ -112,7 +113,7 @@ const AUTOPILOT = {
 };
 
 // --- router ---
-const routes = { '': videosView, video: projectView, queue: queueView, settings: settingsView };
+const routes = { '': videosView, video: projectView, queue: queueView, accounts: accountsView, settings: settingsView };
 async function route() {
   const [, name = '', id] = location.hash.split('?')[0].split('/');
   project = null;
@@ -222,7 +223,7 @@ function drawGuide() {
       h('button', { className: 'btn quiet', onclick: () => { localStorage.guideDone = '1'; drawGuide(); } }, 'Hide')),
     h('div', { className: 'steps' },
       step(0, connected, 'Connect where you post', 'Sign in to YouTube, Facebook or Instagram once. Sixcut posts for you from this computer; your password is typed on their page, never here.',
-        h('a', { className: 'btn primary', href: '#/settings' }, 'Connect an account')),
+        h('a', { className: 'btn primary', href: '#/accounts' }, 'Connect an account')),
       step(1, hasVideo, 'Add a video', 'Drag a video into this window, or choose one. It stays on your computer. Sixcut finds the short clips and writes the captions.',
         h('button', { className: 'btn primary', onclick: () => picker('file') }, 'Add video')),
       step(2, posted, 'Press Post', 'One button sends the full video and the short clips to every place you ticked, and shows you each link when it is live.', null))));
@@ -259,7 +260,7 @@ function draftCard() {
     go.textContent = n ? `Post to ${n} place${n === 1 ? '' : 's'}` : 'Post';
     go.disabled = !n;
     hint.replaceChildren(n ? 'Sixcut cuts the short clips, adds captions, fits every shape, checks each platform\'s limits and uploads. You can close this page; keep Sixcut running.'
-      : h('span', {}, 'Nothing is connected yet. ', h('a', { href: '#/settings' }, 'Connect YouTube, Facebook or Instagram'), ' to post.'));
+      : h('span', {}, 'Nothing is connected yet. ', h('a', { href: '#/accounts' }, 'Connect YouTube, Facebook or Instagram'), ' to post.'));
   };
   go.addEventListener('click', guard(async () => {
     go.disabled = true;
@@ -271,7 +272,7 @@ function draftCard() {
   }));
   const group = (platform) => h('div', { className: 'place' },
     h('div', { className: 'place-name' }, PLATFORMS[platform],
-      live[platform] ? null : h('a', { className: 'muted', href: '#/settings' }, 'Connect')),
+      live[platform] ? null : h('a', { className: 'muted', href: '#/accounts' }, 'Connect')),
     Object.entries(state.targets).filter(([, t]) => t.platform === platform).map(([id, t]) => h('label', { className: 'check' },
       h('input', { type: 'checkbox', checked: chosen[id] && live[platform], disabled: !live[platform], onchange: (e) => { chosen[id] = e.target.checked; label(); } }),
       t.kind === 'full' ? 'Full video' : (platform === 'youtube' ? 'Shorts' : 'Reels'))));
@@ -350,7 +351,7 @@ function fillTracker() {
     h('td', { className: 'tight' }, r.post?.url ? h('div', { className: 'row' },
       r.recheck ? h('button', { className: 'btn quiet', onclick: guard(async () => { await api('POST', `/api/posts/${r.post.id}/check`); await refresh(); await videosView(); }) }, 'Check again') : null,
       h('a', { className: 'btn quiet', href: r.post.url, target: '_blank', rel: 'noopener', html: icon('open') }, 'View'))
-      : r.post?.status === 'failed' ? retry(r.post) : r.connect ? h('a', { className: 'btn quiet', href: '#/settings' }, 'Connect') : null))))));
+      : r.post?.status === 'failed' ? retry(r.post) : r.connect ? h('a', { className: 'btn quiet', href: '#/accounts' }, 'Connect') : null))))));
 }
 
 // Drag a file anywhere onto the window to add it.
@@ -464,17 +465,18 @@ function drawProject() {
       saveClips();
     } });
     const setTo = (c, key) => () => { c[key] = Math.round(video.currentTime * 10) / 10; saveClips(); };
-    clipsBox.replaceChildren(p.clips.length ? h('table', {},
-      h('thead', {}, h('tr', {}, h('th', {}, 'Clip'), h('th', {}, 'Start'), h('th', {}, 'End'), h('th', { className: 'num' }, 'Length'), h('th', {}, 'Title for this clip'), h('th', {}))),
-      h('tbody', {}, p.clips.map((c, i) => h('tr', {},
-        h('td', { className: 'tight mono' }, String(i + 1)),
-        h('td', { className: 'tight' }, h('div', { className: 'row' }, timeInput(c, 'start'), h('button', { className: 'btn quiet icon-only', title: 'Start at the playhead', 'aria-label': 'Start at the playhead', html: icon('in'), onclick: setTo(c, 'start') }))),
-        h('td', { className: 'tight' }, h('div', { className: 'row' }, timeInput(c, 'end'), h('button', { className: 'btn quiet icon-only', title: 'End at the playhead', 'aria-label': 'End at the playhead', html: icon('out'), onclick: setTo(c, 'end') }))),
-        h('td', { className: 'tight num mono' }, tc(c.end - c.start)),
-        h('td', {}, h('input', { type: 'text', value: c.title, placeholder: p.meta.title, 'aria-label': 'Clip title', onchange: (e) => { c.title = e.target.value; saveClips(); } })),
-        h('td', { className: 'tight' }, h('div', { className: 'row' },
-          h('button', { className: 'btn quiet icon-only', title: 'Play this clip', 'aria-label': 'Play this clip', html: icon('play'), onclick: () => playClip(c) }),
-          h('button', { className: 'btn quiet icon-only', title: 'Delete this clip', 'aria-label': 'Delete this clip', html: icon('trash'), onclick: () => { p.clips = p.clips.filter((x) => x !== c); saveClips(); } })))))))
+    clipsBox.replaceChildren(p.clips.length ? h('div', { className: 'clips' }, p.clips.map((c, i) => h('div', { className: 'clip' },
+      h('div', { className: 'clip-n mono' }, String(i + 1)),
+      h('div', { className: 'clip-times' },
+        timeInput(c, 'start'), h('button', { className: 'btn quiet icon-only', title: 'Start at the playhead', 'aria-label': 'Start at the playhead', html: icon('in'), onclick: setTo(c, 'start') }),
+        h('span', { className: 'dim' }, 'to'),
+        timeInput(c, 'end'), h('button', { className: 'btn quiet icon-only', title: 'End at the playhead', 'aria-label': 'End at the playhead', html: icon('out'), onclick: setTo(c, 'end') }),
+        ),
+      h('div', { className: 'row' },
+        h('span', { className: 'mono dim' }, tc(c.end - c.start)),
+        h('button', { className: 'btn quiet icon-only', title: 'Play this clip', 'aria-label': 'Play this clip', html: icon('play'), onclick: () => playClip(c) }),
+        h('button', { className: 'btn quiet icon-only', title: 'Delete this clip', 'aria-label': 'Delete this clip', html: icon('trash'), onclick: () => { p.clips = p.clips.filter((x) => x !== c); saveClips(); } })),
+      h('input', { type: 'text', className: 'clip-title', value: c.title, placeholder: `Title for this clip (${p.meta.title})`, 'aria-label': 'Clip title', onchange: (e) => { c.title = e.target.value; saveClips(); } }))))
       : h('p', { className: 'muted' }, 'No clips yet. Short formats need at least one clip.'));
     transcript.paint();
   }
@@ -568,7 +570,7 @@ function sidePanel() {
     const row = h('div', { className: `target${p.targets[id] ? ' on' : ''}` },
       h('span', { className: 'glyph', style: `width:${Math.round(prof.w * scale)}px;height:${Math.round(prof.h * scale)}px`, title: prof.label }),
       h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: p.targets[id], onchange: (e) => { row.classList.toggle('on', e.target.checked); patch({ targets: { [id]: e.target.checked } }); } }), t.name),
-      live ? h('span', { className: 'muted mono' }, t.kind === 'clip' ? 'per clip' : 'full') : h('a', { className: 'muted', href: '#/settings' }, 'Connect'),
+      live ? h('span', { className: 'muted mono' }, t.kind === 'clip' ? 'per clip' : 'full') : h('a', { className: 'muted', href: '#/accounts' }, 'Connect'),
       h('button', { className: 'btn quiet icon-only', title: 'Different text for this platform', 'aria-label': `Different text for ${t.name}`, html: icon('chevron'), onclick: () => { box.hidden = !box.hidden; } }));
     return [row, box];
   };
@@ -763,19 +765,19 @@ const POST_STATUS = { queued: ['busy', 'Queued'], uploading: ['busy', 'Uploading
 function postsTable(posts, withVideo) {
   const act = (label, method, url, ask) => h('button', { className: 'btn quiet', onclick: guard(async () => { if (ask && !confirm(ask)) return; await api(method, url); stamp = ''; await refresh(); project ? await pollProject(true) : queueView(); }) }, label);
   return h('table', {},
-    h('thead', {}, h('tr', {}, h('th', {}, 'Where'), h('th', {}, 'Title'), withVideo ? h('th', {}, 'Video') : null, h('th', {}, 'When'), h('th', {}, 'Status'), h('th', {}))),
+    h('thead', {}, h('tr', {}, h('th', {}, 'Where'), withVideo ? h('th', {}, 'Title') : null, withVideo ? h('th', {}, 'Video') : null, withVideo ? h('th', {}, 'When') : null, h('th', {}, 'Status'), h('th', {}))),
     h('tbody', {}, posts.map((post) => {
       let [tone, text] = POST_STATUS[post.status];
       if (post.status === 'queued' && post.scheduledAt) text = 'Scheduled';
       const time = post.publishedAt ?? post.scheduledAt;
+      const detail = [post.error ? h('div', { className: 'error-text', style: 'white-space:normal' }, post.error) : null,
+        post.check?.text || post.note ? h('div', { className: 'hint' }, post.check?.text || post.note) : null,
+        post.status === 'uploading' ? h('div', { className: 'bar', style: 'margin-top:4px' }, h('i', { 'data-bar': post.id, style: `transform:scaleX(${post.progress})` })) : null];
       return h('tr', {},
-        h('td', { className: 'tight' }, post.targetName),
-        h('td', { className: 'ellipsis' }, post.title,
-          post.error ? h('div', { className: 'error-text', style: 'white-space:normal' }, post.error) : null,
-          post.check?.text || post.note ? h('div', { className: 'hint' }, post.check?.text || post.note) : null,
-          post.status === 'uploading' ? h('div', { className: 'bar', style: 'margin-top:4px' }, h('i', { 'data-bar': post.id, style: `transform:scaleX(${post.progress})` })) : null),
+        h('td', { className: withVideo ? 'tight' : '' }, post.targetName, withVideo ? null : [h('div', { className: 'hint' }, [post.title, time ? ` · ${when(time)}` : ''].join('')), detail]),
+        withVideo ? h('td', {}, post.title, detail) : null,
         withVideo ? h('td', { className: 'tight dim' }, h('a', { href: `#/video/${post.projectId}` }, post.projectName)) : null,
-        h('td', { className: 'tight mono dim' }, time ? when(time) : 'Now'),
+        withVideo ? h('td', { className: 'tight mono dim' }, time ? when(time) : 'Now') : null,
         h('td', { className: 'tight' }, h('span', { className: `status ${tone}` }, text)),
         h('td', { className: 'tight' }, h('div', { className: 'row' },
           post.url ? h('a', { className: 'btn quiet', href: post.url, target: '_blank', rel: 'noopener', html: icon('open') }, 'View') : null,
@@ -794,83 +796,165 @@ function queueView() {
       : h('div', { className: 'card' }, h('p', { className: 'dim' }, 'Nothing queued. Open a video and choose Publish, and every post shows up here with its status and link.')));
 }
 
+// --- accounts: connect YouTube, Facebook and Instagram ---
+const copyText = async (text) => {
+  try { await navigator.clipboard.writeText(text); toast('Copied'); } catch { toast(`Select and copy this: ${text}`); }
+};
+const openLink = (href, label) => h('a', { className: 'btn', href, target: '_blank', rel: 'noopener', html: icon('open') }, label);
+const copyChip = (text) => h('div', { className: 'chip' }, h('code', {}, text), h('button', { className: 'btn quiet', onclick: () => copyText(text) }, 'Copy'));
+/** Numbered steps. Each is a title, one plain sentence, and the one thing to press. */
+const stepList = (steps) => h('ol', { className: 'how-steps' }, steps.map(([title, detail, action]) =>
+  h('li', {}, h('div', { className: 'how-title' }, title), detail ? h('p', { className: 'dim' }, detail) : null, action ?? null)));
+
+const MARKS = {
+  youtube: ['#e5484d', '<path d="M9.5 8l6 4-6 4z" fill="#fff" stroke="none"/>'],
+  facebook: ['#3b6fd8', '<path d="M13.5 20v-6.5h2.2l.4-2.6h-2.6V9.3c0-.8.3-1.3 1.4-1.3h1.3V5.7c-.3 0-1.1-.1-2-.1-2 0-3.3 1.2-3.3 3.4v1.9H8.7v2.6h2.2V20z" fill="#fff" stroke="none"/>'],
+  instagram: ['#c13584', '<rect x="6.5" y="6.5" width="11" height="11" rx="3.2" stroke="#fff" stroke-width="1.6"/><circle cx="12" cy="12" r="2.6" stroke="#fff" stroke-width="1.6"/><circle cx="15.2" cy="8.8" r=".8" fill="#fff" stroke="none"/>'],
+};
+const mark = (id) => h('div', { className: 'mark', style: `background:${MARKS[id][0]}`, html: `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none">${MARKS[id][1]}</svg>` });
+
+/** Steps stay folded until asked for, so the page opens calm instead of as three long lists. */
+function collapsible(label, content) {
+  content.hidden = true;
+  const toggle = h('button', { className: 'btn primary big', 'aria-expanded': 'false', onclick: () => {
+    content.hidden = !content.hidden;
+    toggle.setAttribute('aria-expanded', String(!content.hidden));
+    toggle.textContent = content.hidden ? label : 'Hide the steps';
+  } }, label);
+  return h('div', { className: 'account-body' }, toggle, content);
+}
+
+function accountCard(id, name, status, tone, actions, body) {
+  return h('section', { className: 'card account' },
+    h('div', { className: 'account-head' }, mark(id),
+      h('div', { className: 'grow' }, h('h2', {}, name), h('span', { className: `status ${tone}` }, status)),
+      h('div', { className: 'row' }, actions)),
+    body);
+}
+
+async function accountsView() {
+  const s = state.settings;
+  const error = new URLSearchParams(location.hash.split('?')[1] || '').get('error');
+  if (error) { toast(error, true); history.replaceState(null, '', '#/accounts'); }
+  const again = async () => { await refresh(); accountsView(); };
+  const page = s.meta.pages.find((p) => p.id === s.meta.pageId);
+  const signIn = (path, body) => guard(async () => {
+    // Keep what was typed, so Connect works without a separate Save.
+    if (body) await api('PATCH', '/api/settings', body());
+    location.href = path;
+  });
+  const disconnect = (platform) => h('button', { className: 'btn', onclick: guard(async () => {
+    if (!confirm('Disconnect? Sixcut forgets this sign-in on this computer. Posts already published stay where they are.')) return;
+    await api('POST', `/api/disconnect/${platform}`);
+    await again();
+  }) }, 'Disconnect');
+  const connectBtn = (label, path) => h('button', { className: 'btn primary big', onclick: signIn(path) }, label);
+  const own = (summary, content) => h('details', { className: 'how' }, h('summary', {}, summary), h('div', { className: 'how-body' }, content));
+  const secretField = (has) => h('input', { type: 'password', placeholder: has ? 'Saved. Type to replace' : '', autocomplete: 'off' });
+
+  // ---- YouTube ----
+  const gId = h('input', { type: 'text', value: s.google.clientId, autocomplete: 'off', 'aria-label': 'Client ID' });
+  const gSecret = secretField(s.google.hasSecret);
+  const gBody = () => ({ google: { clientId: gId.value.trim(), ...(gSecret.value && { clientSecret: gSecret.value.trim() }) } });
+  const pasted = h('div', {});
+  const readKeyFile = guard(async (file) => {
+    let key;
+    try { const j = JSON.parse(await file.text()); key = j.installed ?? j.web; } catch { /* handled below */ }
+    if (!key?.client_id) throw new Error('That does not look like the key file from Google. It is a .json file that starts with "client_secret".');
+    await api('PATCH', '/api/settings', { google: { clientId: key.client_id, clientSecret: key.client_secret ?? '' } });
+    if (key.redirect_uris) {
+      // A Web-type key only accepts the addresses listed on it, so Sixcut's must be added first.
+      const address = `${location.origin}/oauth/google/callback`;
+      pasted.replaceChildren(h('div', { className: 'note' },
+        h('p', {}, 'This key is the "Web application" type. Add this address to its Authorised redirect URIs in Google Cloud, then press Connect.'),
+        copyChip(address), connectBtn('Connect YouTube', '/oauth/google/start')));
+      return;
+    }
+    location.href = '/oauth/google/start';
+  });
+  const drop = h('label', { className: 'dropzone' },
+    h('input', { type: 'file', accept: '.json,application/json', onchange: (e) => e.target.files[0] && readKeyFile(e.target.files[0]) }),
+    h('strong', {}, 'Drop the downloaded .json file here'), h('span', { className: 'dim' }, 'or click to choose it. Sixcut reads it and signs you in.'));
+  for (const type of ['dragover', 'dragenter']) drop.addEventListener(type, (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) readKeyFile(e.dataTransfer.files[0]); });
+  const youtubeSetup = h('div', { className: 'how-body' },
+    h('p', { className: 'dim' }, 'One time, about 10 minutes, free. Google asks each person to create their own key so nobody else can post to their channel.'),
+    stepList([
+      ['Create a Google project', 'Name it anything, for example Sixcut.', openLink('https://console.cloud.google.com/projectcreate', 'Open Google Cloud')],
+      ['Turn on the YouTube API', 'Press the blue Enable button.', openLink('https://console.cloud.google.com/apis/library/youtube.googleapis.com', 'Open the YouTube API page')],
+      ['Set up the sign-in screen', 'Choose External. Enter the name Sixcut and your email. Add your own Google email as a test user.', openLink('https://console.cloud.google.com/apis/credentials/consent', 'Open the sign-in screen')],
+      ['Create a Desktop app key', 'Choose Create credentials, then OAuth client ID, then Application type: Desktop app. After it is created, press Download JSON.', openLink('https://console.cloud.google.com/apis/credentials/oauthclient', 'Create the key')],
+      ['Give Sixcut the file', null, drop],
+    ]),
+    pasted,
+    h('details', { className: 'how' }, h('summary', {}, 'Enter the ID and secret by hand instead'),
+      h('div', { className: 'how-body' },
+        h('div', { className: 'two' }, h('label', { className: 'field' }, h('span', {}, 'Client ID'), gId), h('label', { className: 'field' }, h('span', {}, 'Client secret'), gSecret)),
+        h('button', { className: 'btn primary', onclick: signIn('/oauth/google/start', gBody) }, 'Connect YouTube'))));
+  const youtube = s.google.connected
+    ? accountCard('youtube', 'YouTube', `Connected${s.google.channel ? ` as ${s.google.channel.title}` : ''}`, 'good', disconnect('youtube'),
+      h('p', { className: 'dim' }, 'Sixcut can upload videos to this channel and see its name. It cannot see your password or anything else in your Google account.'))
+    : s.google.oneClick
+      ? accountCard('youtube', 'YouTube', 'Not connected', '', null, h('div', { className: 'account-body' },
+        h('p', { className: 'dim' }, 'Press Connect, then choose your channel on Google\'s own page. You type your password there, never into Sixcut.'),
+        connectBtn('Connect YouTube', '/oauth/google/start'), own('Use my own Google key instead', youtubeSetup)))
+      : accountCard('youtube', 'YouTube', 'Needs a one-time setup', '', null, collapsible('Set up YouTube', youtubeSetup));
+
+  // ---- Facebook and Instagram share one sign-in ----
+  const mId = h('input', { type: 'text', value: s.meta.appId, autocomplete: 'off', 'aria-label': 'App ID' });
+  const mSecret = secretField(s.meta.hasSecret);
+  const mBody = () => ({ meta: { appId: mId.value.trim(), ...(mSecret.value && { appSecret: mSecret.value.trim() }) } });
+  const metaSetup = h('div', { className: 'how-body' },
+    h('p', { className: 'dim' }, 'One time, about 15 minutes, free. You need a Facebook Page. For Instagram you also need a Business or Creator account linked to that Page.'),
+    stepList([
+      ['Create a Meta app', 'Choose the option for managing a Page, and Instagram if it is offered. Name it Sixcut.', openLink('https://developers.facebook.com/apps/creation/', 'Open Meta for Developers')],
+      ['Add Facebook Login', 'In your app, add the Facebook Login for Business product.', null],
+      ['Allow Sixcut\'s sign-in address', 'Under Facebook Login settings, paste this into Valid OAuth Redirect URIs and save.', copyChip(`${location.origin}/oauth/meta/callback`)],
+      ['Copy the App ID and App secret', 'Both are on the app\'s Basic settings page.', openLink('https://developers.facebook.com/apps/', 'Open my apps')],
+    ]),
+    h('div', { className: 'two' }, h('label', { className: 'field' }, h('span', {}, 'App ID'), mId), h('label', { className: 'field' }, h('span', {}, 'App secret'), mSecret)),
+    h('button', { className: 'btn primary', onclick: signIn('/oauth/meta/start', mBody) }, 'Connect Facebook and Instagram'));
+  const metaOn = s.meta.connected;
+  const expiry = metaOn && s.meta.expiresAt ? ` Facebook asks you to sign in again about every 60 days; this one lasts until ${new Date(s.meta.expiresAt).toLocaleDateString()}.` : '';
+  const pageSelect = s.meta.pages.length > 1 ? h('label', { className: 'field', style: 'max-width:420px;margin-top:12px' }, h('span', {}, 'Post to this Page'),
+    h('select', { onchange: guard(async (e) => { await api('PATCH', '/api/settings', { meta: { pageId: e.target.value } }); await again(); }) },
+      s.meta.pages.map((p) => h('option', { value: p.id, selected: p.id === s.meta.pageId }, p.ig ? `${p.name}, Instagram @${p.ig.username}` : p.name)))) : null;
+  const metaStart = (label) => h('div', { className: 'account-body' },
+    h('p', { className: 'dim' }, 'Press Connect and choose your Page on Facebook\'s own page. Instagram comes with it: Sixcut finds the Instagram account linked to that Page by itself.'),
+    connectBtn(label, '/oauth/meta/start'), own('Use my own Meta app instead', metaSetup));
+
+  const facebook = metaOn
+    ? accountCard('facebook', 'Facebook', `Connected${page ? `: ${page.name}` : ''}`, 'good', disconnect('meta'),
+      h('div', {}, h('p', { className: 'dim' }, `Sixcut can post videos and Reels to this Page.${expiry}`), pageSelect))
+    : s.meta.oneClick
+      ? accountCard('facebook', 'Facebook', 'Not connected', '', null, metaStart('Connect Facebook and Instagram'))
+      : accountCard('facebook', 'Facebook', 'Needs a one-time setup', '', null, collapsible('Set up Facebook and Instagram', metaSetup));
+
+  const recheck = h('button', { className: 'btn', onclick: guard(async () => { await api('POST', '/api/meta/refresh'); await again(); }) }, 'Check again');
+  const instagram = !metaOn
+    ? accountCard('instagram', 'Instagram', 'Connects together with Facebook', '', null,
+      h('p', { className: 'dim' }, 'Instagram posts go through your Facebook Page, so there is nothing separate to sign in to. Connect Facebook above and Sixcut finds the linked Instagram account.'))
+    : page?.ig
+      ? accountCard('instagram', 'Instagram', `Connected: @${page.ig.username}`, 'good', null,
+        h('p', { className: 'dim' }, 'Sixcut can post Reels and videos to this account.'))
+      : accountCard('instagram', 'Instagram', 'One more step', 'bad', recheck, stepList([
+        ['Use a Business or Creator account', 'In the Instagram app, open Settings and switch your account to a professional account. Creator is fine and free.', null],
+        ['Link it to your Facebook Page', `Instagram then asks which Facebook Page to connect. Choose ${page ? `"${page.name}"` : 'the Page you connected here'}.`, null],
+        ['Come back and press Check again', null, null],
+      ]));
+
+  view.replaceChildren(
+    h('div', { className: 'page-head' }, h('h1', {}, 'Accounts')),
+    h('p', { className: 'lede' }, 'Connect once and Sixcut keeps you signed in on this computer. Your password is typed on the platform\'s own page, never into Sixcut, and nothing is shared with anyone else.'),
+    h('div', { className: 'stack' }, youtube, facebook, instagram));
+}
+
 // --- settings ---
 function settingsView() {
   const s = state.settings;
-  const error = new URLSearchParams(location.hash.split('?')[1] || '').get('error');
-  if (error) { toast(error, true); history.replaceState(null, '', '#/settings'); }
   const save = (body, message = 'Saved') => guard(async () => { await api('PATCH', '/api/settings', body()); toast(message); await refresh(); settingsView(); });
   const secret = (has) => h('input', { type: 'password', placeholder: has ? 'Saved. Type to replace' : '', autocomplete: 'off' });
-  const here = location.origin;
-
-  const gId = h('input', { type: 'text', value: s.google.clientId, autocomplete: 'off' });
-  const gSecret = secret(s.google.hasSecret);
-  const gBody = () => ({ google: { clientId: gId.value.trim(), ...(gSecret.value && { clientSecret: gSecret.value.trim() }) } });
-  const gStatus = h('span', { className: `side status ${s.google.connected ? 'good' : ''}` }, s.google.connected ? `Connected${s.google.channel ? ` as ${s.google.channel.title}` : ''}` : 'Not connected');
-  const gConnect = s.google.connected
-    ? h('button', { className: 'btn', onclick: guard(async () => { await api('POST', '/api/disconnect/youtube'); await refresh(); settingsView(); }) }, 'Disconnect')
-    : h('button', { className: 'btn primary', onclick: guard(async () => {
-      // Save what is typed first, so Connect works without pressing Save.
-      await api('PATCH', '/api/settings', gBody());
-      location.href = '/oauth/google/start';
-    }) }, 'Connect YouTube');
-  const gFields = h('div', { className: 'two' },
-    h('label', { className: 'field' }, h('span', {}, 'OAuth client ID'), gId),
-    h('label', { className: 'field' }, h('span', {}, 'Client secret'), gSecret));
-  const gSave = h('button', { className: 'btn', onclick: save(gBody) }, 'Save');
-  const gSteps = [
-    h('ol', {},
-      h('li', {}, 'In Google Cloud Console, create a project and enable "YouTube Data API v3".'),
-      h('li', {}, 'Set up the OAuth consent screen (External) and add yourself as a test user.'),
-      h('li', {}, 'Create credentials: OAuth client ID, type "Desktop app". Copy the client ID and secret here and press Save.'),
-      h('li', {}, 'Press Connect YouTube and approve access to your channel.')),
-    h('p', { className: 'hint' }, 'While the Google project is in "Testing", Google signs you out every 7 days. Publish the consent screen to stop that. Step-by-step guide: docs/SETUP-YOUTUBE.md')];
-  // One click when this build ships a Google sign-in; the creator's own keys become an advanced option.
-  const simple = s.google.oneClick && !s.google.clientId;
-  const google = h('div', { className: 'card' },
-    h('h2', {}, 'YouTube', gStatus),
-    simple ? [
-      h('p', { className: 'dim', style: 'margin-bottom:12px' }, s.google.connected
-        ? 'Sixcut can upload to this channel and see its name. It cannot see your password or your other Google data, such as Gmail or Drive.'
-        : 'Press Connect and choose your channel on Google\'s own sign-in page. Your password is typed there, never into Sixcut.'),
-      h('div', { className: 'row' }, gConnect,
-        h('a', { className: 'btn quiet', href: 'https://myaccount.google.com/connections', target: '_blank', rel: 'noopener', html: icon('open') }, 'Review access at Google')),
-      h('p', { className: 'hint', style: 'margin-top:12px' }, 'The sign-in is kept on this computer only. You can remove Sixcut\'s access at any time, here or in your Google Account.'),
-      h('details', { className: 'how' }, h('summary', {}, 'Use my own Google app instead'),
-        h('div', { style: 'margin-top:12px' }, gFields, gSave), gSteps),
-    ] : [
-      gFields,
-      h('div', { className: 'row' }, gSave, gConnect),
-      h('details', { className: 'how' }, h('summary', {}, 'Where do I get these?'), gSteps),
-    ]);
-
-  const mId = h('input', { type: 'text', value: s.meta.appId, autocomplete: 'off' });
-  const mSecret = secret(s.meta.hasSecret);
-  const page = s.meta.pages.find((p) => p.id === s.meta.pageId);
-  const metaCard = h('div', { className: 'card' },
-    h('h2', {}, 'Facebook and Instagram', h('span', { className: `side status ${s.meta.connected ? 'good' : ''}` }, s.meta.connected ? 'Connected' : 'Not connected')),
-    h('div', { className: 'two' },
-      h('label', { className: 'field' }, h('span', {}, 'Meta app ID'), mId),
-      h('label', { className: 'field' }, h('span', {}, 'App secret'), mSecret)),
-    s.meta.pages.length ? h('label', { className: 'field' }, h('span', {}, 'Publish to this Page'),
-      h('select', { onchange: (e) => save(() => ({ meta: { pageId: e.target.value } }), 'Page changed')() }, s.meta.pages.map((p) => h('option', { value: p.id, selected: p.id === s.meta.pageId }, p.ig ? `${p.name}  ·  Instagram @${p.ig.username}` : `${p.name}  ·  no Instagram linked`))),
-      h('p', { className: 'hint' }, page?.ig ? `Reels and videos for Instagram go to @${page.ig.username}.` : 'This Page has no Instagram professional account linked, so Instagram posts are unavailable.')) : null,
-    s.meta.connected ? h('p', { className: 'hint', style: 'margin-bottom:12px' }, `Facebook asks you to sign in again every 60 days. This sign-in lasts until ${new Date(s.meta.expiresAt).toLocaleDateString()}.`) : null,
-    h('div', { className: 'row' },
-      h('button', { className: 'btn', onclick: save(() => ({ meta: { appId: mId.value.trim(), ...(mSecret.value && { appSecret: mSecret.value.trim() }) } })) }, 'Save'),
-      s.meta.connected
-        ? h('button', { className: 'btn', onclick: guard(async () => { await api('POST', '/api/disconnect/meta'); await refresh(); settingsView(); }) }, 'Disconnect')
-        : h('button', { className: 'btn primary', onclick: guard(async () => {
-          await api('PATCH', '/api/settings', { meta: { appId: mId.value.trim(), ...(mSecret.value && { appSecret: mSecret.value.trim() }) } });
-          location.href = '/oauth/meta/start';
-        }) }, 'Connect Facebook')),
-    h('details', { className: 'how' }, h('summary', {}, 'Where do I get these?'),
-      h('ol', {},
-        h('li', {}, 'At developers.facebook.com, create an app (type Business) and add the "Facebook Login for Business" product.'),
-        h('li', {}, ['Under Facebook Login settings, add this redirect URI: ', h('code', {}, `${here}/oauth/meta/callback`)]),
-        h('li', {}, 'Copy the app ID and app secret from App settings, Basic. Paste them here and press Save.'),
-        h('li', {}, 'Press Connect Facebook and choose the Page (and its linked Instagram professional account) to publish to.')),
-      h('p', { className: 'hint' }, 'As the app\'s own admin you can publish to your own Pages without Meta app review. Step-by-step guide: docs/SETUP-META.md')));
 
   const d = s.defaults;
   const dDesc = h('textarea', { rows: 3, value: d.description });
@@ -901,7 +985,7 @@ function settingsView() {
     h('button', { className: 'btn', onclick: save(() => ({ ...(lic.value && { licenseKey: lic.value }), ...(aKey.value && { anthropicApiKey: aKey.value }) })) }, 'Save'));
 
   view.replaceChildren(h('div', { className: 'page-head' }, h('h1', {}, 'Settings')),
-    h('div', { className: 'settings' }, google, metaCard, defaults, pro,
+    h('div', { className: 'settings' }, defaults, pro,
       h('p', { className: 'hint', style: 'margin-top:16px' }, ['Your library, rendered files and sign-ins are stored in ', h('code', {}, state.dataDir), ' on this computer.']),
       h('button', { className: 'btn', style: 'margin-top:12px', onclick: guard(async () => {
         if (!confirm('Quit Sixcut? Scheduled posts and watched folders only work while it is running.')) return;

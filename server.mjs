@@ -23,7 +23,7 @@ let suggesting = false;
 const PORT = Number(process.env.PORT) || 4780;
 const HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
 const PUBLIC = path.join(ROOT, 'public');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mkv': 'video/x-matroska' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mkv': 'video/x-matroska' };
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -63,7 +63,7 @@ function publicSettings() {
   return {
     google: { clientId: s.google.clientId, hasSecret: Boolean(s.google.clientSecret), connected: youtube.connected(), channel: s.google.channel, oneClick: youtube.oneClick() },
     meta: {
-      appId: s.meta.appId, hasSecret: Boolean(s.meta.appSecret), connected: meta.facebookConnected(), expiresAt: s.meta.expiresAt,
+      appId: s.meta.appId, hasSecret: Boolean(s.meta.appSecret), connected: meta.facebookConnected(), expiresAt: s.meta.expiresAt, oneClick: meta.oneClick(),
       pageId: s.meta.pageId, pages: s.meta.pages.map((p) => ({ id: p.id, name: p.name, ig: p.ig })),
     },
     whisperModel: s.whisperModel, defaults: s.defaults,
@@ -263,6 +263,12 @@ const routes = {
     }
     return {};
   },
+  // After the creator links Instagram to their Page, look again for the account.
+  'POST /api/meta/refresh': async () => {
+    if (!meta.facebookConnected()) throw new HttpError(409, 'Connect Facebook first.');
+    await meta.loadPages();
+    return {};
+  },
   'POST /api/posts/:id/check': (req, url, { id }) => {
     const post = need(db.posts.find((p) => p.id === id));
     if (post.status !== 'published' || !post.remoteId) throw new HttpError(409, 'Only a published post can be checked.');
@@ -327,13 +333,13 @@ function ready(id) {
   return p;
 }
 function startOAuth(res, authUrl) {
-  try { redirect(res, authUrl()); } catch (e) { redirect(res, `/#/settings?error=${encodeURIComponent(e.message)}`); }
+  try { redirect(res, authUrl()); } catch (e) { redirect(res, `/#/accounts?error=${encodeURIComponent(e.message)}`); }
 }
 async function finishOAuth(res, url, finish) {
   const q = Object.fromEntries(url.searchParams);
   let error = q.error_description || q.error || '';
   if (!error) await finish(q).catch((e) => { error = e.message; });
-  redirect(res, `/#/settings${error ? `?error=${encodeURIComponent(error)}` : ''}`);
+  redirect(res, `/#/accounts${error ? `?error=${encodeURIComponent(error)}` : ''}`);
 }
 
 const compiled = Object.entries(routes).map(([key, handler]) => {

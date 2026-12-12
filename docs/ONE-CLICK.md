@@ -1,5 +1,9 @@
 # Shipping one-click YouTube sign-in
 
+There are two ways to do this. This page covers the simpler one for YouTube alone: a Google
+"Desktop app" client. To cover Facebook and Instagram too, or to use a "Web application" Google
+client, set up a relay instead: [RELAY.md](RELAY.md).
+
 This page is for whoever publishes a build of Sixcut. Creators who download it then press
 **Connect YouTube**, pick their channel on Google's sign-in page, and are done. They never see a
 client ID, a secret or a token.
@@ -70,14 +74,11 @@ The Settings card already says it, and it is worth repeating wherever you descri
 
 ## Facebook and Instagram
 
-One-click is not available for Meta yet, and it cannot be done the same way. Meta has no
-equivalent of a desktop client: exchanging the sign-in code requires the app secret, which must
-not be shipped. One-click for Meta needs two things:
+Meta has no desktop-client option: exchanging the sign-in code always needs the app secret, which
+must not be shipped. One-click for Meta therefore uses a small relay that holds the secret. It is
+built and documented in [RELAY.md](RELAY.md), which also covers how to use the same relay for
+Google if you would rather not ship a Desktop client.
 
-1. Meta **App Review** and **Business Verification** for `pages_manage_posts` and
-   `instagram_content_publish`, so people other than the app's own admins can sign in.
-2. A very small relay you host that holds the app secret and does only the code-for-token swap.
-   It would never see a video; uploads would still go straight from the creator's computer to Meta.
-
-Until then, creators connect Facebook and Instagram with their own Meta app
-([SETUP-META.md](SETUP-META.md)).
+Meta's App Review and Business Verification still apply before people other than you can sign in.
+Until then, creators can connect with their own Meta app ([SETUP-META.md](SETUP-META.md)), which the
+Accounts screen walks them through.

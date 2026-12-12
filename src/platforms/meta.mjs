@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { db, save } from '../store.mjs';
 import { api, sendFile, sleep } from './net.mjs';
+import { shipped } from './shipped.mjs';
 
 const V = 'v27.0';
 const G = `https://graph.facebook.com/${V}`;
@@ -15,23 +16,33 @@ const page = () => m().pages.find((p) => p.id === m().pageId) ?? m().pages[0];
 export const facebookConnected = () => Boolean(m().userToken && page());
 export const instagramConnected = () => Boolean(m().userToken && page()?.ig);
 
+// A creator's own Meta app wins; otherwise the publisher's app, signed in through the relay.
+export const oneClick = () => Boolean(shipped.meta.appId && shipped.relay);
+const appId = () => m().appId || shipped.meta.appId || '';
+const viaRelay = () => !m().appId && oneClick();
+
 const pending = new Set();
 
 export function authUrl(redirectUri) {
-  if (!m().appId) throw new Error('Enter your Meta app ID first.');
+  if (!appId()) throw new Error('Enter your Meta app ID first.');
   const state = crypto.randomBytes(16).toString('hex');
   pending.add(state);
   return `https://www.facebook.com/${V}/dialog/oauth?` + new URLSearchParams({
-    client_id: m().appId, redirect_uri: redirectUri, state, scope: SCOPE,
+    client_id: appId(), redirect_uri: redirectUri, state, scope: SCOPE,
   });
 }
 
 export async function finishAuth({ code, state }, redirectUri) {
   if (!pending.delete(state)) throw new Error('This sign-in link has expired. Start again from Settings.');
-  const app = { client_id: m().appId, client_secret: m().appSecret };
-  const short = await api(`${G}/oauth/access_token?` + new URLSearchParams({ ...app, redirect_uri: redirectUri, code }));
-  const long = await api(`${G}/oauth/access_token?` + new URLSearchParams({
-    ...app, grant_type: 'fb_exchange_token', fb_exchange_token: short.access_token }));
+  let long;
+  if (viaRelay()) {
+    long = await api(`${shipped.relay}/meta/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, redirect_uri: redirectUri }) });
+  } else {
+    const app = { client_id: m().appId, client_secret: m().appSecret };
+    const short = await api(`${G}/oauth/access_token?` + new URLSearchParams({ ...app, redirect_uri: redirectUri, code }));
+    long = await api(`${G}/oauth/access_token?` + new URLSearchParams({
+      ...app, grant_type: 'fb_exchange_token', fb_exchange_token: short.access_token }));
+  }
   m().userToken = long.access_token;
   m().expiresAt = Date.now() + (long.expires_in || 60 * 86400) * 1000;
   await loadPages();
@@ -68,7 +79,7 @@ export async function uploadFacebookVideo({ file, text, onProgress }) {
   const p = requirePage();
   try {
     const size = fs.statSync(file).size;
-    const session = await api(`${G}/${m().appId}/uploads?` + new URLSearchParams({
+    const session = await api(`${G}/${appId()}/uploads?` + new URLSearchParams({
       file_name: path.basename(file), file_length: String(size), file_type: 'video/mp4', access_token: m().userToken }),
     { method: 'POST' });
     const { json } = await sendFile(`${G}/${session.id}`, file, {
