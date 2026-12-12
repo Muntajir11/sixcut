@@ -5,7 +5,7 @@ import path from 'node:path';
 const FFMPEG = process.env.FFMPEG_PATH || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE_PATH || 'ffprobe';
 
-function exec(bin, args, { cwd, onLine } = {}) {
+export function exec(bin, args, { cwd, onLine } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, { cwd, windowsHide: true });
     let out = '';

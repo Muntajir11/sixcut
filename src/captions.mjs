@@ -4,7 +4,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { DATA } from './store.mjs';
-import { ffmpeg, hasFilter } from './ffmpeg.mjs';
+import { ffmpeg, hasFilter, exec } from './ffmpeg.mjs';
 import { selectExpr } from './render.mjs';
 
 export const MODELS = { tiny: 78, base: 148, small: 488, medium: 1530 }; // name -> size in MB
@@ -12,11 +12,21 @@ const MODEL_DIR = path.join(DATA, 'models');
 
 export const modelPath = (name) => path.join(MODEL_DIR, `ggml-${name}.bin`);
 
+// Two ways to hear speech: the Whisper filter inside FFmpeg (the Windows full build has it), or
+// the whisper.cpp program shipped next to Sixcut where FFmpeg was built without it (macOS, Linux).
+const CLI = process.env.WHISPER_CLI;
+let how;
+/** 'filter', 'cli', or null when this computer cannot transcribe. */
+export function speechEngine() {
+  how ??= hasFilter('whisper').then((yes) => (yes ? 'filter' : CLI && fs.existsSync(CLI) ? 'cli' : null), () => null);
+  return how;
+}
+
 let downloading = null;
 /** Fetch the speech model once. This is the only download Sixcut ever makes. */
 export async function ensureModel(name, onProgress) {
   if (!(name in MODELS)) throw new Error(`Unknown caption model "${name}".`);
-  if (!(await hasFilter('whisper'))) {
+  if (!(await speechEngine())) {
     throw new Error('Captions need FFmpeg 8 or newer built with Whisper. Update FFmpeg or turn captions off.');
   }
   const file = modelPath(name);
@@ -48,9 +58,20 @@ export async function transcribe({ src, dir, keeps, model, outName }) {
   const rel = path.relative(dir, modelPath(model)).replaceAll('\\', '/');
   const af = [];
   if (keeps.length > 1) af.push(`aselect='${selectExpr(keeps, base)}'`, 'asetpts=N/SR/TB');
+  fs.rmSync(path.join(dir, outName), { force: true });
+  if ((await speechEngine()) === 'cli') {
+    // Hand whisper.cpp the same cut audio as a 16 kHz mono WAV, and let it write the subtitle file.
+    const wav = `${outName}.wav`;
+    await ffmpeg(['-ss', String(base), '-t', String(+span.toFixed(3)), '-i', src, '-vn',
+      '-af', [...af, 'aresample=16000'].join(','), '-ac', '1', '-c:a', 'pcm_s16le', wav], { cwd: dir });
+    try {
+      await exec(CLI, ['-m', modelPath(model), '-f', wav, '-l', 'auto', '-ml', '32', '-osrt', '-of', outName.replace(/\.srt$/, ''), '-np'], { cwd: dir });
+    } finally { fs.rmSync(path.join(dir, wav), { force: true }); }
+    const made = path.join(dir, outName);
+    return fs.existsSync(made) && /\d --> \d/.test(fs.readFileSync(made, 'utf8'));
+  }
   af.push('aresample=16000', 'aformat=sample_fmts=fltp:channel_layouts=mono',
     `whisper=model=${rel}:language=auto:queue=25:max_len=32:destination=${outName}:format=srt`);
-  fs.rmSync(path.join(dir, outName), { force: true });
   await ffmpeg(['-ss', String(base), '-t', String(+span.toFixed(3)), '-i', src, '-vn',
     '-af', af.join(','), '-f', 'null', '-'], { cwd: dir });
   const file = path.join(dir, outName);

@@ -38,9 +38,17 @@ else
   cp "$tmp"/ffmpeg-*/bin/ffmpeg "$tmp"/ffmpeg-*/bin/ffprobe "$app/"
   source_note="Linux build by BtbN: https://github.com/BtbN/FFmpeg-Builds"
 fi
-chmod +x "$app/sixcut-engine" "$app/ffmpeg" "$app/ffprobe"
+# These FFmpeg builds have no Whisper inside, so whisper.cpp is built and shipped next to them.
+# No CPU-specific instructions and no OpenMP, so the program runs on other people's machines.
+git clone -q --depth 1 --branch v1.9.6 https://github.com/ggml-org/whisper.cpp "$tmp/whisper"
+extra=""; [ "$target" = mac ] && extra="-DGGML_METAL_EMBED_LIBRARY=ON"
+cmake -S "$tmp/whisper" -B "$tmp/whisper/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+  -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF $extra >/dev/null
+cmake --build "$tmp/whisper/build" -j 4 --target whisper-cli >/dev/null
+cp "$tmp/whisper/build/bin/whisper-cli" "$app/whisper-cli"
+chmod +x "$app/sixcut-engine" "$app/ffmpeg" "$app/ffprobe" "$app/whisper-cli"
 "$app/ffmpeg" -hide_banner -version | head -1
-"$app/ffmpeg" -hide_banner -filters | grep -q ' whisper ' && echo "Captions: available (FFmpeg has Whisper)" || echo "Captions: NOT available in this FFmpeg build"
+"$app/ffmpeg" -hide_banner -filters | grep -q " subtitles " || { echo "This FFmpeg cannot burn in captions (no subtitles filter)."; exit 1; }
 
 cat > "$app/THIRD-PARTY.txt" <<NOTE
 Sixcut includes these programs, unchanged:
@@ -49,6 +57,8 @@ FFmpeg (ffmpeg, ffprobe), licensed under the GNU General Public License version 
 Source code: https://ffmpeg.org/download.html . $source_note
 
 Node.js $(node --version) (sixcut-engine), MIT licence. Source code: https://nodejs.org
+
+whisper.cpp v1.9.6 (whisper-cli), MIT licence. Source code: https://github.com/ggml-org/whisper.cpp
 NOTE
 
 # The launcher: start the engine if it is not running, then show Sixcut in its own window.
@@ -60,7 +70,7 @@ url="http://localhost:4780"
 if ! curl -s -o /dev/null "$url/api/state"; then
   mkdir -p "$SIXCUT_DATA"
   cd "$app"
-  SIXCUT_DATA="$SIXCUT_DATA" FFMPEG_PATH="$app/ffmpeg" FFPROBE_PATH="$app/ffprobe" SIXCUT_NO_OPEN=1 \
+  SIXCUT_DATA="$SIXCUT_DATA" FFMPEG_PATH="$app/ffmpeg" FFPROBE_PATH="$app/ffprobe" WHISPER_CLI="$app/whisper-cli" SIXCUT_NO_OPEN=1 \
     nohup "$app/sixcut-engine" server.mjs >"$SIXCUT_DATA/sixcut.log" 2>&1 &
   i=0; while [ $i -lt 60 ] && ! curl -s -o /dev/null "$url/api/state"; do sleep 0.25; i=$((i+1)); done
 fi
@@ -108,5 +118,11 @@ ok=0; for i in $(seq 1 40); do if curl -s -o /dev/null http://localhost:4799/api
 kill "$(cat "$tmp/pid")" 2>/dev/null || true
 if [ "$ok" != 1 ]; then echo "The bundled app did not start:"; cat "$tmp/run.log"; exit 1; fi
 echo "Smoke test passed: the bundled engine started and answered."
+
+# Prove captions work: synthesize a spoken sentence and transcribe it with what was bundled.
+line="Welcome back. This week I plan my video content in one hour."
+if [ "$target" = mac ]; then say -o "$tmp/speech.aiff" "$line"; speech="$tmp/speech.aiff"
+else espeak-ng -w "$tmp/speech.wav" "$line"; speech="$tmp/speech.wav"; fi
+WHISPER_CLI="$run/whisper-cli" FFMPEG_PATH="$run/ffmpeg" FFPROBE_PATH="$run/ffprobe" "$run/sixcut-engine" "$root/build/caption-check.mjs" "$speech"
 ls -lh "$out"
 echo "asset=$out" >> "${GITHUB_OUTPUT:-/dev/null}"

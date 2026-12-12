@@ -5,10 +5,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { db, save, saveNow, newId, projectDir, getProject } from './store.mjs';
-import { ffmpeg, probe, hasFilter } from './ffmpeg.mjs';
+import { ffmpeg, probe } from './ffmpeg.mjs';
 import { measureLevels, findSilences, pickClips, snapToSentences, keepIntervals, waveform } from './analyze.mjs';
 import { buildRender } from './render.mjs';
-import { ensureModel, transcribe, parseSrt } from './captions.mjs';
+import { ensureModel, transcribe, parseSrt, speechEngine } from './captions.mjs';
 import { TARGETS, limitProblem, postText } from './targets.mjs';
 import * as youtube from './platforms/youtube.mjs';
 import * as meta from './platforms/meta.mjs';
@@ -85,7 +85,7 @@ export const transcriptFile = (project) => path.join(projectDir(project.id), 'tr
 /** Write down what is said, with timings, so clips can be cut by reading instead of scrubbing. */
 async function listen(project, dir) {
   try {
-    if (!(await hasFilter('whisper'))) return [];
+    if (!(await speechEngine())) return [];
     const model = db.settings.whisperModel;
     await ensureModel(model);
     if (!(await transcribe({ src: project.source, dir, keeps: [[0, project.info.duration]], model, outName: 'full.srt' }))) return [];
@@ -103,9 +103,9 @@ const segmentOf = (project, clipId) => (clipId === 'full'
   ? { id: 'full', start: 0, end: project.info.duration }
   : project.clips.find((c) => c.id === clipId));
 
-// Captions need an FFmpeg built with Whisper. Without one, videos still render, just uncaptioned.
+// Without a way to hear speech on this computer, videos still render, just uncaptioned.
 let whisper = true;
-hasFilter('whisper').then((yes) => { whisper = yes; }, () => { whisper = false; });
+speechEngine().then((engine) => { whisper = Boolean(engine); });
 const wantsCaptions = (project, clipId) =>
   whisper && project.info.hasAudio && (project.options.captions === 'all' || (project.options.captions === 'clips' && clipId !== 'full'));
 

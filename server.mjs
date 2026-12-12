@@ -11,8 +11,8 @@ import * as watch from './src/watch.mjs';
 import * as youtube from './src/platforms/youtube.mjs';
 import * as meta from './src/platforms/meta.mjs';
 import { TARGETS, PROFILES, COVERED, postText } from './src/targets.mjs';
-import { MODELS, ensureModel, transcribe, srtToText } from './src/captions.mjs';
-import { ffmpegVersion, hasFilter } from './src/ffmpeg.mjs';
+import { MODELS, ensureModel, transcribe, srtToText, speechEngine } from './src/captions.mjs';
+import { ffmpegVersion } from './src/ffmpeg.mjs';
 
 // Sixcut Pro is optional. The free engine runs the same with the src/premium folder removed.
 const premium = await Promise.all([import('./src/premium/license.mjs'), import('./src/premium/suggest.mjs'), import('./src/premium/report.mjs')])
@@ -384,7 +384,7 @@ server.listen(PORT, '127.0.0.1', async () => {
   console.log(`Sixcut is running at ${address}\nData folder: ${DATA}\nPress Ctrl+C to stop.`);
   try {
     console.log(await ffmpegVersion());
-    if (!(await hasFilter('whisper'))) console.log('Note: this FFmpeg has no Whisper filter, so captions are unavailable. FFmpeg 8+ full builds include it.');
+    if (!(await speechEngine())) console.log('Note: no Whisper on this computer, so captions and transcripts are unavailable. FFmpeg 8+ full builds include it.');
   } catch (e) { console.error(`\n${e.message}\n`); }
   // A .env file next to the program can carry YouTube credentials from an automation you already run.
   try { process.loadEnvFile(path.join(ROOT, '.env')); } catch { /* no .env file */ }
