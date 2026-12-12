@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { DATA } from './store.mjs';
+import { record } from './privacy.mjs';
 import { ffmpeg, hasFilter, exec } from './ffmpeg.mjs';
 import { selectExpr } from './render.mjs';
 
@@ -33,7 +34,9 @@ export async function ensureModel(name, onProgress) {
   if (fs.existsSync(file)) return file;
   downloading ??= (async () => {
     fs.mkdirSync(MODEL_DIR, { recursive: true });
-    const res = await fetch(`https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-${name}.bin`);
+    const modelUrl = `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-${name}.bin`;
+    record(modelUrl, 0);
+    const res = await fetch(modelUrl);
     if (!res.ok) throw new Error(`Could not download the caption model (HTTP ${res.status}).`);
     const total = Number(res.headers.get('content-length')) || MODELS[name] * 1048576;
     let got = 0;

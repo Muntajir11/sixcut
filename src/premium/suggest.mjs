@@ -3,6 +3,7 @@
 // Claude API, with the user's own Anthropic credentials, only when they click "Suggest".
 import { db } from '../store.mjs';
 import { checkLicense } from './license.mjs';
+import { record } from '../privacy.mjs';
 
 const SCHEMA = {
   type: 'object',
@@ -41,6 +42,7 @@ export async function suggest({ transcript, clipTranscripts, notes }) {
     clipTranscripts.length ? '' : '\nThere are no short clips, so return an empty shortTitles list.',
   ].join('\n');
 
+  record('https://api.anthropic.com/v1/messages', Buffer.byteLength(prompt));
   let response;
   try {
     response = await client.beta.messages.create({

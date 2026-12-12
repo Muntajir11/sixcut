@@ -15,6 +15,7 @@ const ICONS = {
   open: '<path d="M14 5h5v5M19 5l-8 8M11 7H6v11h11v-5"/>',
   chevron: '<path d="M9 6l6 6-6 6"/>',
   theme: '<circle cx="12" cy="12" r="8"/><path d="M12 4v16"/><path d="M12 8l5.5 -2M12 12h8M12 16l5.5 2"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 16.5v.5"/>',
   in: '<path d="M9 5H6v14h3M12 12h8M16 8l4 4-4 4"/>',
@@ -81,30 +82,27 @@ async function refresh() {
 
 let sideStamp = '';
 function renderSidebar() {
-  const here = location.hash.split('/')[1] || '';
-  // Redraw only on change, so keyboard focus in the sidebar is not lost on every poll.
-  const snapshot = JSON.stringify([here, state.folders, state.projects.length, state.posts.map((p) => p.status)]);
+  const here = location.hash.split('?')[0].split('/')[1] || '';
+  // Redraw only on change, so keyboard focus in the header is not lost on every poll.
+  const snapshot = JSON.stringify([here, state.projects.length, state.posts.map((p) => p.status), state.connections]);
   if (snapshot === sideStamp) return;
   sideStamp = snapshot;
   const active = state.posts.filter((p) => ['queued', 'uploading'].includes(p.status)).length;
-  const item = (href, name, label, count) => h('a', { className: 'nav-item', href, 'aria-current': (here === href.split('/')[1] || (href === '#/' && here === 'video')) ? 'page' : null, html: icon(name) },
-    h('span', { className: 'label' }, label), count ? h('span', { className: 'count mono' }, String(count)) : null);
-  $('#nav').replaceChildren(item('#/', 'film', 'Post', state.projects.length), item('#/queue', 'queue', 'Queue', active), item('#/accounts', 'user', 'Accounts', Object.values(state.connections).filter(Boolean).length ? `${Object.values(state.connections).filter(Boolean).length} of 3` : ''), item('#/settings', 'settings', 'Settings'));
-  $('#folders').replaceChildren(
-    ...state.folders.map((f) => h('div', { className: 'nav-item', title: `${f.path}\n${AUTOPILOT[f.autopilot]}`, html: icon('folder') },
-      h('span', { className: 'label' }, f.path.split(/[\\/]/).filter(Boolean).pop() || f.path),
-      h('button', { className: 'btn quiet icon-only count', 'aria-label': `Stop watching ${f.path}`, html: icon('x'), onclick: guard(async () => { await api('DELETE', `/api/folders/${f.id}`); await refresh(); }) }))),
-    h('button', { className: 'nav-item', html: icon('plus'), onclick: () => picker('folder') }, h('span', { className: 'label' }, 'Watch a folder')));
+  const linked = Object.values(state.connections).filter(Boolean).length;
+  const tab = (href, label, badge, warn) => h('a', { className: 'tab', href, 'aria-current': (here === href.split('/')[1] || (href === '#/' && ['', 'video'].includes(here))) ? 'page' : null },
+    label, badge ? h('span', { className: `tab-badge${warn ? ' warn' : ''}` }, badge) : null);
+  $('#nav').replaceChildren(tab('#/', 'Post'), tab('#/queue', 'Queue', active || ''), tab('#/accounts', 'Accounts', linked ? '' : '!', !linked), tab('#/settings', 'Settings'));
 }
 
-// Sidebar footer: show the guide again, and switch between light and dark.
-$('#side-foot').replaceChildren(
-  h('button', { className: 'nav-item', 'aria-label': 'How it works', title: 'How it works', html: icon('help'), onclick: () => { delete localStorage.guideDone; homeKey = ''; location.hash === '#/' || location.hash === '' ? route() : (location.hash = '#/'); } }, h('span', { className: 'label' }, 'How it works')),
-  h('button', { className: 'nav-item', 'aria-label': 'Light or dark', title: 'Light or dark', html: icon('theme'), onclick: () => {
+// Header tools: the privacy log, the guide, and light or dark.
+$('#top-tools').replaceChildren(
+  h('a', { className: 'pill', href: '#/privacy', title: 'See every connection Sixcut makes', html: icon('lock') }, 'Private: stays on this computer'),
+  h('button', { className: 'tool', 'aria-label': 'Show the getting-started steps', title: 'Show the getting-started steps', html: icon('help'), onclick: () => { delete localStorage.guideDone; homeKey = ''; guideStamp = ''; location.hash === '#/' || location.hash === '' ? route() : (location.hash = '#/'); } }),
+  h('button', { className: 'tool', 'aria-label': 'Switch between light and dark', title: 'Light or dark', html: icon('theme'), onclick: () => {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = localStorage.theme = next;
     route();
-  } }, h('span', { className: 'label' }, 'Light or dark')));
+  } }));
 
 const AUTOPILOT = {
   render: 'Prepare new videos: analyse and render',
@@ -113,7 +111,7 @@ const AUTOPILOT = {
 };
 
 // --- router ---
-const routes = { '': videosView, video: projectView, queue: queueView, accounts: accountsView, settings: settingsView };
+const routes = { '': videosView, video: projectView, queue: queueView, accounts: accountsView, privacy: privacyView, settings: settingsView };
 async function route() {
   const [, name = '', id] = location.hash.split('?')[0].split('/');
   project = null;
@@ -164,7 +162,7 @@ const typedTitles = {}; // what the user typed survives the card redrawing when 
 async function videosView() {
   if (!$('#home')) {
     view.replaceChildren(
-      h('div', { className: 'page-head' }, h('h1', {}, 'Post'),
+      h('div', { className: 'page-head' }, h('h1', {}, 'Post a video'),
         h('button', { className: 'btn', html: icon('folder'), onclick: () => picker('folder') }, 'Watch a folder'),
         h('button', { className: 'btn primary', html: icon('plus'), onclick: () => picker('file') }, 'Add video')),
       h('div', { id: 'guide' }), h('div', { id: 'home' }), h('div', { id: 'library' }));
@@ -191,17 +189,18 @@ async function videosView() {
   const snapshot = JSON.stringify(state.projects);
   if (snapshot === stamp) return;
   stamp = snapshot;
-  $('#library').replaceChildren(...(state.projects.length > 1 ? [h('div', { className: 'card table-card', style: 'margin-top:16px' }, h('table', {},
-    h('thead', {}, h('tr', {}, h('th', {}), h('th', {}, 'Earlier videos'), h('th', { className: 'num' }, 'Length'), h('th', {}, 'Status'), h('th', {}, 'Added'))),
-    h('tbody', {}, state.projects.slice(1).map((p) => {
-      const [tone, text] = projectStatus(p);
-      return h('tr', { className: 'link', tabIndex: 0, onclick: () => { location.hash = `#/video/${p.id}`; }, onkeydown: (e) => { if (e.key === 'Enter') location.hash = `#/video/${p.id}`; } },
-        h('td', { className: 'tight' }, p.status === 'ready' ? h('img', { className: 'thumb', src: `/api/projects/${p.id}/thumb`, alt: '', loading: 'lazy' }) : h('div', { className: 'thumb' })),
-        h('td', { className: 'ellipsis' }, p.title || p.name),
-        h('td', { className: 'num mono tight' }, p.duration ? tc(p.duration, false) : ''),
-        h('td', { className: 'tight' }, h('span', { className: `status ${tone}` }, text)),
-        h('td', { className: 'tight dim' }, when(p.createdAt)));
-    }))))] : []));
+  $('#library').replaceChildren(...(state.projects.length > 1 ? [h('section', { className: 'earlier' },
+    h('h2', {}, 'Earlier videos'),
+    h('div', { className: 'card table-card' }, h('table', {},
+      h('tbody', {}, state.projects.slice(1).map((p) => {
+        const [tone, text] = projectStatus(p);
+        return h('tr', { className: 'link', tabIndex: 0, onclick: () => { location.hash = `#/video/${p.id}`; }, onkeydown: (e) => { if (e.key === 'Enter') location.hash = `#/video/${p.id}`; } },
+          h('td', { className: 'tight' }, p.status === 'ready' ? h('img', { className: 'thumb', src: `/api/projects/${p.id}/thumb`, alt: '', loading: 'lazy' }) : h('div', { className: 'thumb' })),
+          h('td', { className: 'ellipsis' }, p.title || p.name),
+          h('td', { className: 'num mono tight' }, p.duration ? tc(p.duration, false) : ''),
+          h('td', { className: 'tight' }, h('span', { className: `status ${tone}` }, text)),
+          h('td', { className: 'tight dim' }, when(p.createdAt)));
+      })))))] : []));
 }
 
 /** Three steps for a first-time user. It goes away by itself once a post has gone out. */
@@ -216,31 +215,28 @@ function drawGuide() {
   guideStamp = snapshot;
   if (!show) { $('#guide').replaceChildren(); return; }
   const next = !connected ? 0 : !hasVideo ? 1 : 2;
-  const step = (i, done, title, text, action) => h('div', { className: `step${done ? ' done' : i === next ? ' next' : ''}` },
-    h('div', { className: 'n' }, done ? '✓' : String(i + 1)), h('b', {}, title), h('p', {}, text), !done && i === next ? action : null);
-  $('#guide').replaceChildren(h('div', { className: 'card guide' },
-    h('div', { className: 'card-head' }, h('h2', {}, 'Three steps to your first post'),
-      h('button', { className: 'btn quiet', onclick: () => { localStorage.guideDone = '1'; drawGuide(); } }, 'Hide')),
-    h('div', { className: 'steps' },
-      step(0, connected, 'Connect where you post', 'Sign in to YouTube, Facebook or Instagram once. Sixcut posts for you from this computer; your password is typed on their page, never here.',
+  const step = (i, done, title, text, action) => h('li', { className: `step${done ? ' done' : i === next ? ' next' : ''}` },
+    h('div', { className: 'n' }, done ? '✓' : String(i + 1)),
+    h('div', { className: 'step-text' }, h('b', {}, title), h('p', {}, text), !done && i === next ? action : null));
+  $('#guide').replaceChildren(h('section', { className: 'guide', 'aria-label': 'Getting started' },
+    h('ol', { className: 'steps' },
+      step(0, connected, 'Connect where you post', 'Sign in to YouTube, Facebook or Instagram once. Your password is typed on their page, never here.',
         h('a', { className: 'btn primary', href: '#/accounts' }, 'Connect an account')),
-      step(1, hasVideo, 'Add a video', 'Drag a video into this window, or choose one. It stays on your computer. Sixcut finds the short clips and writes the captions.',
+      step(1, hasVideo, 'Add a video', 'Drag one into this window, or choose it. It stays on this computer.',
         h('button', { className: 'btn primary', onclick: () => picker('file') }, 'Add video')),
-      step(2, posted, 'Press Post', 'One button sends the full video and the short clips to every place you ticked, and shows you each link when it is live.', null))));
+      step(2, posted, 'Press Post', 'The full video and the short clips go to every place you ticked, and each link shows here once it is live.', null)),
+    h('button', { className: 'btn quiet guide-hide', onclick: () => { localStorage.guideDone = '1'; drawGuide(); } }, 'Hide')));
 }
 
 function emptyHome() {
-  const fig = (w, ht, label, clip) => h('figure', {}, h('div', { className: `frame${clip ? ' clip' : ''}`, style: `width:${w}px;height:${ht}px` }), h('figcaption', {}, label));
   return h('div', { className: 'drop' },
-    h('div', {},
-      h('h2', {}, 'Drop a video. Post it everywhere'),
-      h('p', {}, 'One click sends it to YouTube, Facebook and Instagram, as the full video and as short clips with captions. It goes straight from this computer to your accounts: no upload to anyone else, no credits, no watermark.'),
-      h('div', { className: 'row wrap' },
-        h('button', { className: 'btn primary', html: icon('plus'), onclick: () => picker('file') }, 'Add video'),
-        h('button', { className: 'btn', html: icon('folder'), onclick: () => picker('folder') }, 'Watch a folder'))),
-    h('div', { className: 'six', 'aria-hidden': 'true' },
-      fig(96, 54, 'YouTube'), fig(96, 54, 'Facebook'), fig(64, 80, 'Instagram'),
-      fig(45, 80, 'Short', true), fig(45, 80, 'Reel', true), fig(45, 80, 'Reel', true)));
+    h('div', { className: 'drop-art', 'aria-hidden': 'true' }, ['youtube', 'facebook', 'instagram'].map((id) => mark(id))),
+    h('h2', {}, 'Drop a video here'),
+    h('p', {}, 'Sixcut cuts the short clips, writes the captions, fits every shape and posts to YouTube, Facebook and Instagram. The video goes straight from this computer to your accounts, never through anyone else.'),
+    h('div', { className: 'row wrap', style: 'justify-content:center' },
+      h('button', { className: 'btn primary big', html: icon('plus'), onclick: () => picker('file') }, 'Add video'),
+      h('button', { className: 'btn big', html: icon('folder'), onclick: () => picker('folder') }, 'Watch a folder')),
+    h('p', { className: 'hint' }, 'Or drag a video file anywhere onto this window.'));
 }
 
 const PLATFORMS = { youtube: 'YouTube', facebook: 'Facebook', instagram: 'Instagram' };
@@ -259,7 +255,7 @@ function draftCard() {
     const n = count();
     go.textContent = n ? `Post to ${n} place${n === 1 ? '' : 's'}` : 'Post';
     go.disabled = !n;
-    hint.replaceChildren(n ? 'Sixcut cuts the short clips, adds captions, fits every shape, checks each platform\'s limits and uploads. You can close this page; keep Sixcut running.'
+    hint.replaceChildren(n ? 'You can close this window; keep Sixcut running until every post is live.'
       : h('span', {}, 'Nothing is connected yet. ', h('a', { href: '#/accounts' }, 'Connect YouTube, Facebook or Instagram'), ' to post.'));
   };
   go.addEventListener('click', guard(async () => {
@@ -270,22 +266,30 @@ function draftCard() {
     await refresh();
     await videosView();
   }));
-  const group = (platform) => h('div', { className: 'place' },
-    h('div', { className: 'place-name' }, PLATFORMS[platform],
-      live[platform] ? null : h('a', { className: 'muted', href: '#/accounts' }, 'Connect')),
-    Object.entries(state.targets).filter(([, t]) => t.platform === platform).map(([id, t]) => h('label', { className: 'check' },
+  const route = (platform) => h('div', { className: 'route' }, mark(platform),
+    h('div', { className: 'route-name' }, h('strong', {}, PLATFORMS[platform]),
+      live[platform] ? h('span', { className: 'status good' }, 'Connected') : h('a', { href: '#/accounts' }, 'Connect to post here')),
+    h('div', { className: 'toggles' }, Object.entries(state.targets).filter(([, t]) => t.platform === platform).map(([id, t]) => h('label', { className: 'toggle' },
       h('input', { type: 'checkbox', checked: chosen[id] && live[platform], disabled: !live[platform], onchange: (e) => { chosen[id] = e.target.checked; label(); } }),
-      t.kind === 'full' ? 'Full video' : (platform === 'youtube' ? 'Shorts' : 'Reels'))));
+      h('span', {}, t.kind === 'full' ? 'Video' : (platform === 'youtube' ? 'Shorts' : 'Reels'))))));
+  const clips = p.clips.length;
   label();
   return h('div', { className: 'card post-card' },
     h('div', { className: 'post-media' },
-      p.status === 'ready' ? h('img', { src: `/api/projects/${p.id}/thumb`, alt: '' }) : h('div', { className: 'ph' }, 'Reading the video'),
-      h('div', { className: 'mono muted', style: 'margin-top:8px' }, p.info ? `${tc(p.info.duration, false)}  ·  ${p.clips.length} short clip${p.clips.length === 1 ? '' : 's'} found` : p.name)),
+      h('div', { className: 'thumb-wrap' },
+        p.status === 'ready' ? h('img', { src: `/api/projects/${p.id}/thumb`, alt: '' }) : h('div', { className: 'ph' }, 'Reading the video'),
+        p.info ? h('span', { className: 'time-chip mono' }, tc(p.info.duration, false)) : null),
+      h('div', { className: 'dim', style: 'margin-top:12px' }, p.info ? `${clips} short clip${clips === 1 ? '' : 's'} found` : p.name)),
     h('div', {},
       h('label', { className: 'field' }, h('span', {}, 'Title'), title),
-      h('div', { className: 'places' }, Object.keys(PLATFORMS).map(group)),
-      h('div', { className: 'row wrap', style: 'margin-top:16px' }, go, privacy,
-        h('a', { className: 'btn quiet', href: `#/video/${p.id}` }, 'Choose clips and captions first')),
+      h('div', { className: 'field-label' }, 'Where it goes'),
+      h('div', { className: 'routes' }, Object.keys(PLATFORMS).map(route)),
+      h('ul', { className: 'plan' },
+        h('li', {}, clips ? `Cut ${clips} short clip${clips === 1 ? '' : 's'} and write the captions` : 'Fit the video to each platform'),
+        h('li', {}, 'Keep captions clear of each app\'s buttons, and check every platform\'s limits'),
+        h('li', {}, 'Upload, then ask each platform to confirm the post is live')),
+      h('div', { className: 'row wrap act' }, go, privacy,
+        h('a', { className: 'btn quiet', href: `#/video/${p.id}` }, 'Review clips first')),
       hint));
 }
 
@@ -296,15 +300,15 @@ function proofLink(id) {
     : h('a', { className: 'btn quiet', href: '#/settings', title: 'Part of Sixcut Pro' }, 'Proof of posting', h('span', { className: 'pro' }, 'Pro'));
 }
 
-/** After Post: one line per post, from "getting ready" to a live link. */
+/** After Post: one lane per post, from "getting ready" to a confirmed link. */
 function trackerCard() {
   const p = focus;
   return h('div', { className: 'card' },
     h('div', { className: 'card-head' }, h('h2', {}, p.meta.title || p.name),
-      h('span', { id: 'sum', className: 'mono dim' }),
+      h('span', { id: 'sum', className: 'sum' }),
       proofLink(p.id),
       h('a', { className: 'btn quiet', href: `#/video/${p.id}` }, 'Open video')),
-    h('div', { id: 'track' }));
+    h('div', { id: 'track', className: 'lanes' }));
 }
 
 function fillTracker() {
@@ -319,7 +323,7 @@ function fillTracker() {
   for (const post of posts) {
     const out = p.outputs[post.outputKey];
     const clip = p.clips.findIndex((c) => c.id === post.clipId);
-    const row = { post, name: post.targetName + (clip >= 0 && p.clips.length > 1 ? `, clip ${clip + 1}` : ''), tone: 'busy', bar: null };
+    const row = { post, platform: state.targets[post.target].platform, name: post.targetName + (clip >= 0 && p.clips.length > 1 ? `, clip ${clip + 1}` : ''), tone: 'busy', bar: null };
     if (post.status === 'published') {
       // 'Live' is only claimed once the platform itself has confirmed it.
       const c = post.check;
@@ -335,23 +339,27 @@ function fillTracker() {
   }
   for (const s of p.skipped ?? []) {
     const offline = /not connected/.test(s.reason);
-    rows.push({ name: state.targets[s.target].name, tone: '', connect: offline, text: offline ? 'Not connected, so not posted' : `Left out. ${s.reason.replace(/^[^:]+: /, '')}` });
+    rows.push({ platform: state.targets[s.target].platform, name: state.targets[s.target].name, tone: '', connect: offline, text: offline ? 'Not connected, so not posted' : `Left out. ${s.reason.replace(/^[^:]+: /, '')}` });
   }
 
   const live = posts.filter((x) => x.status === 'published' && (!x.check || x.check.state === 'live')).length;
-  $('#sum').textContent = posts.length ? (live === posts.length ? `All ${live} live` : `${live} of ${posts.length} live`) : '';
+  const sum = $('#sum');
+  sum.textContent = posts.length ? (live === posts.length ? `All ${live} confirmed live` : `${live} of ${posts.length} confirmed live`) : '';
+  sum.classList.toggle('done', posts.length > 0 && live === posts.length);
   const snapshot = JSON.stringify(rows.map((r) => [r.name, r.tone, r.text, r.bar === null ? null : Math.round(r.bar * 50), r.post?.url]));
   if (snapshot === trackStamp) return;
   trackStamp = snapshot;
-  const retry = (post) => h('button', { className: 'btn quiet', onclick: guard(async () => { await api('POST', `/api/posts/${post.id}/retry`); await refresh(); await videosView(); }) }, 'Retry');
-  $('#track').replaceChildren(h('table', {}, h('tbody', {}, rows.map((r) => h('tr', {},
-    h('td', { className: 'tight' }, r.name),
-    h('td', {}, h('span', { className: `status ${r.tone}`, style: 'white-space:normal' }, r.text),
-      r.bar !== null && r.bar !== undefined ? h('div', { className: 'bar', style: 'margin-top:4px;max-width:240px' }, h('i', { style: `transform:scaleX(${r.bar})` })) : null),
-    h('td', { className: 'tight' }, r.post?.url ? h('div', { className: 'row' },
-      r.recheck ? h('button', { className: 'btn quiet', onclick: guard(async () => { await api('POST', `/api/posts/${r.post.id}/check`); await refresh(); await videosView(); }) }, 'Check again') : null,
-      h('a', { className: 'btn quiet', href: r.post.url, target: '_blank', rel: 'noopener', html: icon('open') }, 'View'))
-      : r.post?.status === 'failed' ? retry(r.post) : r.connect ? h('a', { className: 'btn quiet', href: '#/accounts' }, 'Connect') : null))))));
+  const retry = (post) => h('button', { className: 'btn', onclick: guard(async () => { await api('POST', `/api/posts/${post.id}/retry`); await refresh(); await videosView(); }) }, 'Retry');
+  $('#track').replaceChildren(...rows.map((r) => h('div', { className: 'lane' },
+    r.platform ? mark(r.platform, 'sm') : h('div', { className: 'mark sm neutral', html: icon('film') }),
+    h('div', { className: 'lane-main' },
+      h('div', { className: 'lane-name' }, r.name),
+      h('span', { className: `status ${r.tone}`, style: 'white-space:normal' }, r.text),
+      r.bar !== null && r.bar !== undefined ? h('div', { className: 'bar', style: 'margin-top:8px;max-width:320px' }, h('i', { style: `transform:scaleX(${r.bar})` })) : null),
+    h('div', { className: 'row' },
+      r.recheck ? h('button', { className: 'btn', onclick: guard(async () => { await api('POST', `/api/posts/${r.post.id}/check`); await refresh(); await videosView(); }) }, 'Check again') : null,
+      r.post?.url ? h('a', { className: 'btn', href: r.post.url, target: '_blank', rel: 'noopener', html: icon('open') }, 'View')
+        : r.post?.status === 'failed' ? retry(r.post) : r.connect ? h('a', { className: 'btn', href: '#/accounts' }, 'Connect') : null))));
 }
 
 // Drag a file anywhere onto the window to add it.
@@ -811,7 +819,7 @@ const MARKS = {
   facebook: ['#3b6fd8', '<path d="M13.5 20v-6.5h2.2l.4-2.6h-2.6V9.3c0-.8.3-1.3 1.4-1.3h1.3V5.7c-.3 0-1.1-.1-2-.1-2 0-3.3 1.2-3.3 3.4v1.9H8.7v2.6h2.2V20z" fill="#fff" stroke="none"/>'],
   instagram: ['#c13584', '<rect x="6.5" y="6.5" width="11" height="11" rx="3.2" stroke="#fff" stroke-width="1.6"/><circle cx="12" cy="12" r="2.6" stroke="#fff" stroke-width="1.6"/><circle cx="15.2" cy="8.8" r=".8" fill="#fff" stroke="none"/>'],
 };
-const mark = (id) => h('div', { className: 'mark', style: `background:${MARKS[id][0]}`, html: `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none">${MARKS[id][1]}</svg>` });
+const mark = (id, size = '') => h('div', { className: `mark ${size}`, style: `background:${MARKS[id][0]}`, html: `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none">${MARKS[id][1]}</svg>` });
 
 /** Steps stay folded until asked for, so the page opens calm instead of as three long lists. */
 function collapsible(label, content) {
@@ -950,6 +958,32 @@ async function accountsView() {
     h('div', { className: 'stack' }, youtube, facebook, instagram));
 }
 
+// --- privacy: what leaves this computer ---
+async function privacyView() {
+  const { log, dataDir } = await api('GET', '/api/privacy');
+  const kb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : n ? `${n} B` : 'a few bytes');
+  const days = [...new Set(log.map((r) => r.day))].sort((x, y) => y - x);
+  const fact = (title, text) => h('div', { className: 'fact' }, h('b', {}, title), h('p', { className: 'dim' }, text));
+  view.replaceChildren(
+    h('div', { className: 'page-head' }, h('h1', {}, 'Privacy')),
+    h('p', { className: 'lede' }, 'Sixcut runs on this computer. There is no Sixcut account, no Sixcut server and no tracking. Do not take our word for it: below is every connection the program has made, so you can check.'),
+    h('div', { className: 'facts' },
+      fact('Your videos', 'Go straight from this computer to the platforms you post to, and nowhere else.'),
+      fact('Your library and sign-ins', `Kept in ${dataDir} and never uploaded.`),
+      fact('Sixcut\'s servers', 'None. Unless a build uses a sign-in relay, which is named below when it is used.')),
+    h('section', { className: 'card' },
+      h('h2', {}, 'Connections made by Sixcut'),
+      days.length ? h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, 'Day'), h('th', {}, 'Where'), h('th', { className: 'num' }, 'Requests'), h('th', { className: 'num' }, 'Sent'))),
+        h('tbody', {}, days.flatMap((day) => log.filter((r) => r.day === day).map((r, i) => h('tr', {},
+          h('td', { className: 'tight dim' }, i === 0 ? new Date(day).toLocaleDateString([], { month: 'short', day: 'numeric' }) : ''),
+          h('td', {}, r.to, r.to !== r.host ? h('span', { className: 'mono muted', style: 'margin-left:8px' }, r.host) : null),
+          h('td', { className: 'num mono' }, String(r.requests)),
+          h('td', { className: 'num mono' }, kb(r.bytes)))))))
+        : h('p', { className: 'muted' }, 'Nothing yet. Sixcut has not contacted any other computer.'),
+      h('p', { className: 'hint', style: 'margin-top:16px' }, 'This lists what the Sixcut program itself sends. The sign-in pages of Google and Facebook are opened in your browser window, so they are not counted here. Only the destination, a count and the size are recorded: never a password, a token or the text of a post.')));
+}
+
 // --- settings ---
 function settingsView() {
   const s = state.settings;
@@ -961,6 +995,13 @@ function settingsView() {
   const dTags = h('input', { type: 'text', value: d.tags.join(', ') });
   const dPrivacy = h('select', {}, ['public', 'unlisted', 'private'].map((v) => h('option', { value: v, selected: d.privacy === v }, v[0].toUpperCase() + v.slice(1))));
   const model = h('select', {}, Object.entries(state.models).map(([name, mb]) => h('option', { value: name, selected: s.whisperModel === name }, `${name}  ·  ${mb} MB`)));
+  const folders = h('div', { className: 'card' },
+    h('div', { className: 'card-head' }, h('h2', {}, 'Watched folders'), h('button', { className: 'btn', html: icon('plus'), onclick: () => picker('folder') }, 'Watch a folder')),
+    state.folders.length ? h('div', { className: 'lanes' }, state.folders.map((f) => h('div', { className: 'lane' },
+      h('div', { className: 'mark sm neutral', html: icon('folder') }),
+      h('div', { className: 'lane-main' }, h('div', { className: 'lane-name' }, f.path.split(/[\\/]/).filter(Boolean).pop() || f.path), h('div', { className: 'mono muted' }, f.path), h('div', { className: 'dim' }, AUTOPILOT[f.autopilot])),
+      h('button', { className: 'btn', onclick: guard(async () => { await api('DELETE', `/api/folders/${f.id}`); await refresh(); settingsView(); }) }, 'Stop watching'))))
+      : h('p', { className: 'dim' }, 'Point Sixcut at the folder you record into and every new video is picked up by itself.'));
   const defaults = h('div', { className: 'card' },
     h('h2', {}, 'Defaults for new videos'),
     h('label', { className: 'field' }, h('span', {}, 'Description every video starts with'), dDesc),
@@ -985,7 +1026,7 @@ function settingsView() {
     h('button', { className: 'btn', onclick: save(() => ({ ...(lic.value && { licenseKey: lic.value }), ...(aKey.value && { anthropicApiKey: aKey.value }) })) }, 'Save'));
 
   view.replaceChildren(h('div', { className: 'page-head' }, h('h1', {}, 'Settings')),
-    h('div', { className: 'settings' }, defaults, pro,
+    h('div', { className: 'settings' }, folders, defaults, pro,
       h('p', { className: 'hint', style: 'margin-top:16px' }, ['Your library, rendered files and sign-ins are stored in ', h('code', {}, state.dataDir), ' on this computer.']),
       h('button', { className: 'btn', style: 'margin-top:12px', onclick: guard(async () => {
         if (!confirm('Quit Sixcut? Scheduled posts and watched folders only work while it is running.')) return;

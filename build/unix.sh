@@ -80,7 +80,7 @@ LAUNCH
 
 if [ "$target" = mac ]; then
   launcher | sed -e 's|APP_DIR_LINE|app="$here/../Resources/app"; SIXCUT_DATA="$HOME/Library/Application Support/Sixcut"|' \
-    -e 's|OPEN_LINES|for b in "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"; do if [ -x "$b" ]; then "$b" --app="$url" --user-data-dir="$SIXCUT_DATA/window" --no-first-run --no-default-browser-check >/dev/null 2>\&1 \& exit 0; fi; done; open "$url"|' \
+    -e 's|OPEN_LINES|for b in "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"; do if [ -x "$b" ]; then "$b" --app="$url" >/dev/null 2>\&1 \& exit 0; fi; done; open "$url"|' \
     > "$dist/Sixcut.app/Contents/MacOS/Sixcut"
   chmod +x "$dist/Sixcut.app/Contents/MacOS/Sixcut"
   cat > "$dist/Sixcut.app/Contents/Info.plist" <<PLIST
@@ -104,7 +104,7 @@ PLIST
   ditto -c -k --keepParent "$dist/Sixcut.app" "$out"
 else
   launcher | sed -e 's|APP_DIR_LINE|app="$here"; SIXCUT_DATA="${XDG_DATA_HOME:-$HOME/.local/share}/Sixcut"|' \
-    -e 's|OPEN_LINES|for b in google-chrome google-chrome-stable chromium chromium-browser microsoft-edge; do if command -v "$b" >/dev/null 2>\&1; then "$b" --app="$url" --user-data-dir="$SIXCUT_DATA/window" --no-first-run --no-default-browser-check >/dev/null 2>\&1 \& exit 0; fi; done; xdg-open "$url"|' \
+    -e 's|OPEN_LINES|for b in google-chrome google-chrome-stable chromium chromium-browser microsoft-edge; do if command -v "$b" >/dev/null 2>\&1; then "$b" --app="$url" >/dev/null 2>\&1 \& exit 0; fi; done; xdg-open "$url"|' \
     > "$app/sixcut"
   chmod +x "$app/sixcut"
   out="$dist/Sixcut-$version-linux-x64.tar.gz"

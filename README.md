@@ -113,6 +113,9 @@ the publisher's relay once. Videos never go through it.
 
 ## Privacy
 
+The **Privacy** screen in the app lists every connection the Sixcut program has made: where, how many
+times and how much it sent, so you can check these claims yourself.
+
 Sixcut makes network requests to exactly these places:
 
 | Where | When | What is sent |

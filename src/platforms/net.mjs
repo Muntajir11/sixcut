@@ -1,6 +1,7 @@
 // Small HTTP helpers shared by the uploaders. Videos go straight from this computer to the platform.
 import fs from 'node:fs';
 import https from 'node:https';
+import { record } from '../privacy.mjs';
 
 /** Send a file as the raw request body, streaming from disk, and return the parsed response. */
 export function sendFile(url, file, { method = 'POST', headers = {}, onProgress } = {}) {
@@ -13,7 +14,7 @@ export function sendFile(url, file, { method = 'POST', headers = {}, onProgress 
       res.on('end', () => {
         let json = null;
         try { json = JSON.parse(body); } catch { /* not JSON */ }
-        if (res.statusCode >= 200 && res.statusCode < 300) return resolve({ json, body, headers: res.headers });
+        if (res.statusCode >= 200 && res.statusCode < 300) { record(url, size); return resolve({ json, body, headers: res.headers }); }
         reject(new Error(json?.error?.message || json?.debug_info?.message || `Upload failed (HTTP ${res.statusCode}): ${body.slice(0, 300)}`));
       });
     });
@@ -30,6 +31,7 @@ export function sendFile(url, file, { method = 'POST', headers = {}, onProgress 
 
 /** fetch that returns JSON and turns platform error bodies into readable Error messages. */
 export async function api(url, init) {
+  record(url, typeof init?.body === 'string' ? Buffer.byteLength(init.body) : 0);
   const res = await fetch(url, init);
   const text = await res.text();
   let json = null;

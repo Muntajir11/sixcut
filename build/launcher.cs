@@ -37,12 +37,13 @@ static class Launcher
             Process.Start(engine);
             for (int i = 0; i < 60 && !Running(); i++) Thread.Sleep(250);
         }
-        OpenWindow("http://localhost:" + Port, Path.Combine(data, "window"));
+        OpenWindow("http://localhost:" + Port);
     }
 
     // Edge ships with Windows and can show a page as a plain app window: no tabs, no address bar.
-    // A profile folder of its own keeps that window separate from the user's everyday browsing.
-    static void OpenWindow(string url, string profile)
+    // It uses the person's normal browser profile, as an installed web app does. A profile of its own
+    // made Edge show its first-run screen, which asks which browser to import data from.
+    static void OpenWindow(string url)
     {
         string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
@@ -58,7 +59,7 @@ static class Launcher
         foreach (string exe in browsers)
         {
             if (!File.Exists(exe)) continue;
-            Process.Start(exe, "--app=" + url + " --user-data-dir=\"" + profile + "\" --no-first-run --no-default-browser-check --window-size=1360,880");
+            Process.Start(exe, "--app=" + url + " --window-size=1360,880");
             return;
         }
         Process.Start(url); // no Edge or Chrome: fall back to the default browser

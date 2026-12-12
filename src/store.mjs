@@ -28,6 +28,7 @@ const blank = () => ({
   projects: [],
   posts: [],
   folders: [],
+  network: [],
 });
 
 fs.mkdirSync(DATA, { recursive: true });

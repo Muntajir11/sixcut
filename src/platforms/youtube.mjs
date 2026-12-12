@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { db, save } from '../store.mjs';
 import { shipped as ship } from './shipped.mjs';
+import { record } from '../privacy.mjs';
 import { api, sendFile } from './net.mjs';
 
 const AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -76,6 +77,7 @@ const auth = async () => ({ headers: { Authorization: `Bearer ${await accessToke
 export async function upload({ file, text, privacy, isShort, onProgress }) {
   const token = await accessToken();
   const size = fs.statSync(file).size;
+  record('https://www.googleapis.com/upload/youtube/v3/videos', 0);
   const start = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
     method: 'POST',
     headers: {

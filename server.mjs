@@ -92,6 +92,8 @@ const routes = {
     projects: db.projects.map(summary), posts: db.posts.map(postView), folders: db.folders, dataDir: DATA,
   }),
 
+  'GET /api/privacy': () => ({ log: db.network ?? [], dataDir: DATA }),
+
   'GET /api/fs': (req, url) => watch.browse(url.searchParams.get('dir') || ''),
 
   'POST /api/projects': async (req) => summary(jobs.createProject((await readJson(req)).path)),

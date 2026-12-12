@@ -46,9 +46,10 @@ run('powershell', ['-NoProfile', '-Command', `
   $b = New-Object System.Drawing.Bitmap 256,256
   $g = [System.Drawing.Graphics]::FromImage($b)
   $g.SmoothingMode = 'AntiAlias'
-  $g.Clear([System.Drawing.Color]::FromArgb(20,20,21))
-  $g.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(240,166,58))), 40, 88, 100, 80)
-  $g.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(237,237,237))), 164, 56, 52, 144)
+  $g.Clear([System.Drawing.Color]::FromArgb(17,18,20))
+  $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(240,166,58)), 30
+  $pen.StartCap = 'Round'; $pen.EndCap = 'Round'
+  $g.DrawLine($pen, 94, 186, 166, 74)
   $m = New-Object System.IO.MemoryStream
   $b.Save($m, [System.Drawing.Imaging.ImageFormat]::Png)
   $png = $m.ToArray()
