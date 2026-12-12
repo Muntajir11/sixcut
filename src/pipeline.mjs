@@ -5,10 +5,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { db, save, saveNow, newId, projectDir, getProject } from './store.mjs';
-import { ffmpeg, probe } from './ffmpeg.mjs';
-import { measureLevels, findSilences, pickClips, keepIntervals, waveform } from './analyze.mjs';
+import { ffmpeg, probe, hasFilter } from './ffmpeg.mjs';
+import { measureLevels, findSilences, pickClips, snapToSentences, keepIntervals, waveform } from './analyze.mjs';
 import { buildRender } from './render.mjs';
-import { ensureModel, transcribe } from './captions.mjs';
+import { ensureModel, transcribe, parseSrt } from './captions.mjs';
 import { TARGETS, limitProblem, postText } from './targets.mjs';
 import * as youtube from './platforms/youtube.mjs';
 import * as meta from './platforms/meta.mjs';
@@ -64,9 +64,11 @@ async function analyze(project) {
   const levels = hasAudio ? await measureLevels(project.source, dir) : [];
   project.silences = findSilences(levels);
   project.wave = waveform(levels);
+  const words = hasAudio ? await listen(project, dir) : [];
   // Re-analysing keeps clips the user has already edited.
   if (!project.clips.length) {
-    project.clips = pickClips(levels, project.silences, duration).map((c) => ({ id: newId(), title: '', ...c }));
+    project.clips = snapToSentences(pickClips(levels, project.silences, duration), words)
+      .map((c) => ({ id: newId(), title: '', ...c }));
   }
   project.status = 'ready';
   if (project.autopilot !== 'off') {
@@ -75,6 +77,25 @@ async function analyze(project) {
     project.autopilot = 'off';
     planOutputs(project);
     if (publish) createPosts(project, {});
+  }
+}
+
+export const transcriptFile = (project) => path.join(projectDir(project.id), 'transcript.json');
+
+/** Write down what is said, with timings, so clips can be cut by reading instead of scrubbing. */
+async function listen(project, dir) {
+  try {
+    if (!(await hasFilter('whisper'))) return [];
+    const model = db.settings.whisperModel;
+    await ensureModel(model);
+    if (!(await transcribe({ src: project.source, dir, keeps: [[0, project.info.duration]], model, outName: 'full.srt' }))) return [];
+    const words = parseSrt(fs.readFileSync(path.join(dir, 'full.srt'), 'utf8'));
+    fs.writeFileSync(transcriptFile(project), JSON.stringify(words));
+    return words;
+  } catch (e) {
+    // A video is still usable without its transcript.
+    console.error(`Could not transcribe ${project.name}: ${e.message}`);
+    return [];
   }
 }
 

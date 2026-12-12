@@ -251,12 +251,20 @@ function draftCard() {
       hint));
 }
 
+/** Proof of posting: a printable page of confirmed links, for sponsors and clients. */
+function proofLink(id) {
+  return state.settings.license.valid
+    ? h('a', { className: 'btn quiet', href: `/api/projects/${id}/report`, target: '_blank', rel: 'noopener', html: icon('open') }, 'Proof of posting')
+    : h('a', { className: 'btn quiet', href: '#/settings', title: 'Part of Sixcut Pro' }, 'Proof of posting', h('span', { className: 'pro' }, 'Pro'));
+}
+
 /** After Post: one line per post, from "getting ready" to a live link. */
 function trackerCard() {
   const p = focus;
   return h('div', { className: 'card' },
     h('div', { className: 'card-head' }, h('h2', {}, p.meta.title || p.name),
       h('span', { id: 'sum', className: 'mono dim' }),
+      proofLink(p.id),
       h('a', { className: 'btn quiet', href: `#/video/${p.id}` }, 'Open video')),
     h('div', { id: 'track' }));
 }
@@ -407,8 +415,9 @@ function drawProject() {
     video.currentTime = ((e.clientX - box.left) / box.width) * p.info.duration;
   } }, h('canvas', {}), h('div', { className: 'ranges' }), h('div', { className: 'playhead', style: 'left:0' }));
 
-  const clipsBox = h('div', {});
+  const clipsBox = h('div', { style: 'overflow-x:auto' });
   const saveClips = async () => { await patch({ clips: p.clips }); drawClips(); };
+  const transcript = transcriptCard(p, video, (start, end) => { p.clips.push({ id: '', title: '', start, end }); saveClips(); });
   function drawClips() {
     $('.ranges', timeline).replaceChildren(...p.clips.map((c, i) => h('div', { className: 'range', style: `left:${(c.start / p.info.duration) * 100}%;width:${((c.end - c.start) / p.info.duration) * 100}%` }, h('b', {}, String(i + 1)))));
     const timeInput = (c, key) => h('input', { type: 'text', className: 'time-in', value: tc(c[key]), 'aria-label': key === 'start' ? 'Clip start' : 'Clip end', onchange: (e) => {
@@ -430,6 +439,7 @@ function drawProject() {
           h('button', { className: 'btn quiet icon-only', title: 'Play this clip', 'aria-label': 'Play this clip', html: icon('play'), onclick: () => playClip(c) }),
           h('button', { className: 'btn quiet icon-only', title: 'Delete this clip', 'aria-label': 'Delete this clip', html: icon('trash'), onclick: () => { p.clips = p.clips.filter((x) => x !== c); saveClips(); } })))))))
       : h('p', { className: 'muted' }, 'No clips yet. Short formats need at least one clip.'));
+    transcript.paint();
   }
 
   const main = h('div', {},
@@ -451,11 +461,12 @@ function drawProject() {
             saveClips();
           } }, 'Add clip at playhead'))),
       clipsBox),
+    transcript.card,
     h('div', { className: 'card' }, h('div', { className: 'card-head' }, h('h2', {}, 'Files'),
       h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: showCover, onchange: (e) => { showCover = e.target.checked; drawOutputs(); } }), 'Show what the apps cover'),
       h('span', {}, h('button', { className: 'btn quiet', html: icon('open'), onclick: guard(() => api('POST', `/api/projects/${p.id}/reveal`)) }, 'Open folder'))),
     h('div', { id: 'outputs' })),
-    h('div', { className: 'card' }, h('h2', {}, 'Posts'), h('div', { id: 'posts' })));
+    h('div', { className: 'card' }, h('div', { className: 'card-head' }, h('h2', {}, 'Posts'), proofLink(p.id)), h('div', { id: 'posts' })));
 
   view.replaceChildren(head, h('div', { className: 'project' }, main, sidePanel()));
   drawClips();
@@ -601,7 +612,8 @@ function drawOutputs() {
         o.status === 'error' ? h('div', { className: 'error-text' }, o.error) : null,
         o.status === 'pending' ? h('div', { className: 'muted' }, 'Waiting to render') : null,
         o.status === 'rendering' ? [h('div', { className: 'muted', 'data-stage': o.key }, o.stage), h('div', { className: 'bar', style: 'margin-top:8px' }, h('i', { 'data-bar': o.key, style: `transform:scaleX(${o.progress})` }))] : null,
-        h('div', { className: 'hint' }, users(o)));
+        h('div', { className: 'hint' }, users(o)),
+        o.status === 'done' && o.profile === 'vertical' ? h('button', { className: 'btn block', style: 'margin-top:8px', onclick: guard(() => appPreview(p, o)) }, 'See it in the app') : null);
     })) : h('p', { className: 'muted' }, 'Nothing rendered yet. Choose where to publish, then render.'));
     $('#posts').replaceChildren(p.posts.length ? postsTable(p.posts, false) : h('p', { className: 'muted' }, 'Nothing queued for this video yet.'));
   }
@@ -624,6 +636,88 @@ async function pollProject(force) {
   project.posts = fresh.posts;
   if (force) stamp = '';
   if (project.status === 'ready') drawOutputs();
+}
+
+// --- transcript: cut clips by reading instead of scrubbing ---
+function transcriptCard(p, video, addClip) {
+  const body = h('div', { className: 'transcript', tabIndex: 0, 'aria-label': 'Transcript' }, h('span', { className: 'muted' }, 'Loading the transcript'));
+  const bar = h('div', { className: 'row', style: 'min-height:32px;margin-bottom:8px' }, h('span', { className: 'dim' }, 'Click a line to jump there. Drag across the words you want, then make them a clip.'));
+  let words = [];
+  const spanOf = (node) => (node?.nodeType === 3 ? node.parentElement : node)?.closest?.('span[data-i]');
+  body.addEventListener('click', (e) => { const s = spanOf(e.target); if (s && getSelection().isCollapsed) video.currentTime = words[s.dataset.i].s; });
+  document.addEventListener('selectionchange', () => {
+    if (!body.isConnected) return;
+    const sel = getSelection();
+    const a = spanOf(sel.anchorNode);
+    const b = spanOf(sel.focusNode);
+    if (sel.isCollapsed || !a || !b || !body.contains(a) || !body.contains(b)) return;
+    const [i, j] = [Number(a.dataset.i), Number(b.dataset.i)].sort((x, y) => x - y);
+    const start = words[i].s;
+    const end = words[j].e;
+    bar.replaceChildren(
+      h('span', { className: 'mono' }, `${tc(start)} to ${tc(end)}  ·  ${tc(end - start)}`),
+      h('button', { className: 'btn primary', onclick: () => { addClip(start, end); getSelection().removeAllRanges(); bar.replaceChildren(h('span', { className: 'dim' }, 'Clip added')); } }, 'Make this a clip'));
+  });
+  const paint = () => {
+    for (const s of body.querySelectorAll('span[data-i]')) {
+      const w = words[s.dataset.i];
+      s.classList.toggle('in-clip', p.clips.some((c) => w.e > c.start && w.s < c.end));
+    }
+  };
+  let last = null;
+  video.addEventListener('timeupdate', () => {
+    const i = words.findIndex((w) => video.currentTime >= w.s && video.currentTime < w.e);
+    if (i < 0 || i === last) return;
+    body.querySelector('.now')?.classList.remove('now');
+    body.querySelector(`span[data-i="${i}"]`)?.classList.add('now');
+    last = i;
+  });
+  api('GET', `/api/projects/${p.id}/transcript`).then((list) => {
+    words = list;
+    body.replaceChildren(...(words.length
+      ? words.flatMap((w, i) => [h('span', { 'data-i': i }, w.t), ' '])
+      : [h('span', { className: 'muted' }, 'No speech was found in this video, or captions are unavailable on this computer.')]));
+    paint();
+  }).catch(() => {});
+  return { card: h('div', { className: 'card' }, h('div', { className: 'card-head' }, h('h2', {}, 'Transcript')), bar, body), paint };
+}
+
+// --- in-app preview: the clip with each app's own text and buttons drawn where they sit ---
+const APPS = {
+  youtube_short: { tab: 'YouTube Shorts', platform: 'youtube', lines: 2 },
+  instagram_reel: { tab: 'Instagram Reels', platform: 'instagram', lines: 1 },
+  facebook_reel: { tab: 'Facebook Reels', platform: 'facebook', lines: 2 },
+};
+async function appPreview(p, o) {
+  const texts = await api('GET', `/api/projects/${p.id}/text?clip=${encodeURIComponent(o.clipId)}`);
+  const close = () => $('#modal').replaceChildren();
+  const who = { youtube: state.settings.google.channel?.title, instagram: state.settings.meta.pages.find((x) => x.id === state.settings.meta.pageId)?.ig?.username, facebook: state.settings.meta.pages.find((x) => x.id === state.settings.meta.pageId)?.name };
+  const show = (target) => {
+    const app = APPS[target];
+    const c = state.covered[app.platform];
+    const t = texts[target];
+    const words = t.title ?? t.caption ?? '';
+    const more = t.description ?? '';
+    const pct = (n, of) => `${(n / of) * 100}%`;
+    $('#modal').replaceChildren(h('div', { className: 'overlay', onclick: (e) => { if (e.target.classList.contains('overlay')) close(); } },
+      h('div', { className: 'dialog', style: 'width:420px', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Preview in the app' },
+        h('header', {},
+          h('div', { className: 'row' }, h('h2', { className: 'grow' }, 'How it will look in the app'),
+            h('button', { className: 'btn quiet icon-only', 'aria-label': 'Close', html: icon('x'), onclick: close })),
+          h('div', { className: 'row' }, Object.entries(APPS).map(([id, a]) => h('button', { className: `btn ${id === target ? '' : 'quiet'}`, onclick: () => show(id) }, a.tab)))),
+        h('div', { className: 'phone-wrap' },
+          h('div', { className: 'phone' },
+            h('video', { src: `/api/projects/${p.id}/output/${o.key}?v=${o.renderedAt}`, autoplay: true, muted: true, loop: true, playsInline: true }),
+            h('div', { className: 'app-top', style: `height:${pct(c.top, 1920)}` }),
+            h('div', { className: 'app-side', style: `top:${pct(c.top, 1920)};bottom:${pct(c.bottom, 1920)};width:${pct(c.right, 1080)}` },
+              ['Like', 'Comment', 'Share', 'More'].map((label) => h('div', { className: 'app-btn' }, h('i', {}), label))),
+            h('div', { className: 'app-bottom', style: `height:${pct(c.bottom, 1920)}` },
+              h('div', { className: 'app-who' }, h('i', {}), who[app.platform] || 'Your channel'),
+              h('div', { className: 'app-text', style: `-webkit-line-clamp:${app.lines}` }, words),
+              more ? h('div', { className: 'app-text muted', style: '-webkit-line-clamp:1' }, more) : null))),
+        h('footer', {}, h('p', { className: 'hint' }, 'The shaded areas are where this app draws its own text and buttons, so anything under them is hard to see. Positions are close, not pixel exact, and the apps change them from time to time.')))));
+  };
+  show('youtube_short');
 }
 
 // --- queue ---
@@ -771,7 +865,12 @@ function settingsView() {
 
   view.replaceChildren(h('div', { className: 'page-head' }, h('h1', {}, 'Settings')),
     h('div', { className: 'settings' }, google, metaCard, defaults, pro,
-      h('p', { className: 'hint', style: 'margin-top:16px' }, ['Your library, rendered files and sign-ins are stored in ', h('code', {}, state.dataDir), ' on this computer.'])));
+      h('p', { className: 'hint', style: 'margin-top:16px' }, ['Your library, rendered files and sign-ins are stored in ', h('code', {}, state.dataDir), ' on this computer.']),
+      h('button', { className: 'btn', style: 'margin-top:12px', onclick: guard(async () => {
+        if (!confirm('Quit Sixcut? Scheduled posts and watched folders only work while it is running.')) return;
+        await api('POST', '/api/quit');
+        view.replaceChildren(h('div', { className: 'card', style: 'margin-top:24px' }, h('p', {}, 'Sixcut has stopped. Open it again from the Start menu or the desktop shortcut. You can close this tab.')));
+      }) }, 'Quit Sixcut')));
 }
 
 guard(route)();

@@ -57,6 +57,21 @@ export async function transcribe({ src, dir, keeps, model, outName }) {
   return fs.existsSync(file) && /\d --> \d/.test(fs.readFileSync(file, 'utf8'));
 }
 
+/** Subtitle file to [{ s, e, t }]: start and end in seconds, and the words said. */
+export function parseSrt(srt) {
+  const secs = (x) => { const [h, m, rest] = x.split(':'); return h * 3600 + m * 60 + Number(rest.replace(',', '.')); };
+  const out = [];
+  for (const block of srt.split(/\r?\n\r?\n/)) {
+    const lines = block.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const i = lines.findIndex((l) => l.includes('-->'));
+    if (i < 0) continue;
+    const [a, b] = lines[i].split('-->').map((x) => secs(x.trim()));
+    const t = lines.slice(i + 1).join(' ');
+    if (t) out.push({ s: Math.round(a * 100) / 100, e: Math.round(b * 100) / 100, t });
+  }
+  return out;
+}
+
 /** Plain text of a subtitle file, for feeding a transcript to the AI suggestions. */
 export const srtToText = (srt) => srt.split(/\r?\n/)
   .filter((l) => l.trim() && !/^\d+$/.test(l.trim()) && !l.includes('-->'))

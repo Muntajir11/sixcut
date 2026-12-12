@@ -15,8 +15,8 @@ import { MODELS, ensureModel, transcribe, srtToText } from './src/captions.mjs';
 import { ffmpegVersion, hasFilter } from './src/ffmpeg.mjs';
 
 // Sixcut Pro is optional. The free engine runs the same with the src/premium folder removed.
-const premium = await Promise.all([import('./src/premium/license.mjs'), import('./src/premium/suggest.mjs')])
-  .then(([license, ai]) => ({ checkLicense: license.checkLicense, suggest: ai.suggest }), () => null);
+const premium = await Promise.all([import('./src/premium/license.mjs'), import('./src/premium/suggest.mjs'), import('./src/premium/report.mjs')])
+  .then(([license, ai, report]) => ({ checkLicense: license.checkLicense, suggest: ai.suggest, proofReport: report.proofReport }), () => null);
 const checkLicense = (key) => premium?.checkLicense(key) ?? { valid: false, reason: 'This build does not include Sixcut Pro.' };
 let suggesting = false;
 
@@ -213,6 +213,22 @@ const routes = {
     } finally { suggesting = false; }
   },
 
+  'GET /api/projects/:id/transcript': (req, url, { id }) => {
+    const file = jobs.transcriptFile(need(getProject(id)));
+    return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+  },
+  // The title and caption exactly as each platform will receive them, for the in-app preview.
+  'GET /api/projects/:id/text': (req, url, { id }) => {
+    const p = need(getProject(id));
+    const clip = p.clips.find((c) => c.id === url.searchParams.get('clip'));
+    return Object.fromEntries(Object.keys(TARGETS).map((t) => [t, postText(p, t, clip)]));
+  },
+  'GET /api/projects/:id/report': (req, url, { id }, res) => {
+    const p = need(getProject(id));
+    if (!checkLicense(db.settings.licenseKey).valid) throw new HttpError(402, 'The proof-of-posting report is part of Sixcut Pro. Add a licence key in Settings.');
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(premium.proofReport(p, db.posts.filter((x) => x.projectId === id).map(postView)));
+  },
   'GET /api/projects/:id/source': (req, url, { id }, res) => sendFile(req, res, need(getProject(id)).source),
   'GET /api/projects/:id/thumb': (req, url, { id }, res) => sendFile(req, res, path.join(projectDir(need(getProject(id)).id), 'thumb.jpg')),
   'GET /api/projects/:id/output/:key': (req, url, { id, key }, res) => {
@@ -263,6 +279,13 @@ const routes = {
   'DELETE /api/posts/:id': (req, url, { id }) => {
     db.posts = db.posts.filter((p) => p.id !== id || p.status === 'uploading');
     save();
+    return {};
+  },
+
+  // The installed app has no window to close, so the page can stop it.
+  'POST /api/quit': () => {
+    if (db.posts.some((p) => p.status === 'uploading')) throw new HttpError(409, 'A post is uploading right now. Quit when it has finished.');
+    setTimeout(() => { saveNow(); process.exit(0); }, 200);
     return {};
   },
 
@@ -371,7 +394,7 @@ server.listen(PORT, '127.0.0.1', async () => {
   watch.start();
   if (!process.env.SIXCUT_NO_OPEN) {
     const cmd = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', address]] : [process.platform === 'darwin' ? 'open' : 'xdg-open', [address]];
-    spawn(cmd[0], cmd[1], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+    spawn(cmd[0], cmd[1], { detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref();
   }
 });
 

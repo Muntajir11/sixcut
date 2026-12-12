@@ -5,4 +5,6 @@ private/
 # Credentials for your own accounts. Never commit this.
 .env
 node_modules/
+# Built installers
+dist/
 *.log

@@ -20,16 +20,35 @@ Then it publishes them, now or on a schedule, straight from your computer to you
 
 ## What it does to a video
 
-1. **Finds the clips.** Listens to the audio, finds where you start and stop talking, and proposes
-   short clips from the liveliest stretches. You can move, add or delete them.
-2. **Fits every shape.** Landscape, vertical and 4:5, either cropped to fill or with the whole
+1. **Writes down what you said.** Every video is transcribed on your computer. Read it, drag across
+   the words you want, and that is a clip. No scrubbing.
+2. **Never cuts you off mid-sentence.** Suggested clips start where a sentence starts and end where
+   one ends.
+3. **Fits every shape.** Landscape, vertical and 4:5, either cropped to fill or with the whole
    picture kept and the edges blurred.
-3. **Burns in captions.** Speech to text with Whisper, running on your computer. Any language Whisper knows.
-4. **Fixes the sound.** Evens out loudness to the level the platforms expect, and can cut dead air.
-5. **Publishes.** One title, description and tag set, with different wording per platform if you
-   want it. Sixcut respects each platform's limits and tells you when a clip is too long for one.
+4. **Keeps captions out from under the buttons.** Captions are placed clear of the areas YouTube,
+   Instagram and Facebook cover with their own text and buttons, and **See it in the app** shows
+   each clip with those areas drawn on, before you post.
+5. **Fixes the sound.** Evens out loudness to the level the platforms expect, and can cut dead air.
+6. **Posts in one click.** One title, description and tag set, with different wording per platform
+   if you want it. Sixcut respects each platform's limits and tells you when a clip is too long for one.
+7. **Checks it really went live.** After uploading, Sixcut asks the platform about each post and
+   only calls it live when the platform confirms it. If YouTube changed the visibility or rejected
+   the video, you are told.
 
 ## Install
+
+### Windows: one file
+
+Download **Sixcut-Setup.exe** from the Releases page and double-click it. Everything Sixcut needs
+is inside, so there is nothing else to install. It adds Sixcut to the Start menu and the desktop,
+installs for your user only (no administrator password), and keeps your library in
+`%APPDATA%\Sixcut`. To stop it, use **Quit Sixcut** at the bottom of Settings.
+
+Windows may show a blue "Windows protected your PC" box the first time, because the installer is
+not yet signed with a paid certificate. Choose **More info**, then **Run anyway**.
+
+### macOS, Linux, or running from source
 
 You need two things:
 
@@ -39,16 +58,13 @@ You need two things:
   - macOS: `brew install ffmpeg`
   - Linux: your package manager, or <https://ffmpeg.org/download.html>
 
-Then download this repository (green **Code** button, **Download ZIP**, or `git clone`).
-
-## Run
+Then download this repository (green **Code** button, **Download ZIP**, or `git clone`) and run:
 
 - **Windows:** double-click `start.bat`
 - **macOS / Linux:** run `./start.sh`
 - **Anywhere:** `node server.mjs`
 
-Sixcut opens in your browser at <http://localhost:4780>. Keep the window with the black text
-open while you use it; closing it stops Sixcut.
+Sixcut opens in your browser at <http://localhost:4780>.
 
 ## First video in two minutes
 
@@ -95,10 +111,16 @@ the tokens that let Sixcut post to your accounts.
 
 ## Sixcut Pro
 
-Everything above is free and always will be. **Sixcut Pro** adds title, description and tag
-suggestions written from what is actually said in your video, for each platform. It needs a
-licence key (Settings, Sixcut Pro) and your own Anthropic API key. Licence keys are checked on
-your computer; there is no licence server.
+Everything above is free and always will be. **Sixcut Pro** adds two things:
+
+- **Proof of posting.** A printable page listing every post from a video with its link, the time
+  it went out and the platform's own confirmation that it is live. Send it to a sponsor or client
+  instead of a folder of screenshots.
+- **Suggestions.** Title, description and tags written from what is actually said in your video,
+  for each platform.
+
+Pro needs a licence key (Settings, Sixcut Pro). Suggestions also need your own Anthropic API key.
+Licence keys are checked on your computer; there is no licence server.
 
 ## Good to know
 
@@ -122,6 +144,10 @@ The core has no runtime dependencies beyond Node.js and FFmpeg. The only npm pac
 optional Claude SDK used by Sixcut Pro (`npm install` to enable it). Environment variables:
 `PORT` (default 4780), `SIXCUT_DATA` (data folder), `SIXCUT_NO_OPEN=1` (do not open the browser),
 `FFMPEG_PATH` and `FFPROBE_PATH`.
+
+To build the Windows installer, install Inno Setup 6 (`winget install JRSoftware.InnoSetup`) and run
+`node build/win.mjs`. It bundles the Node.js and FFmpeg on your machine into
+`dist/Sixcut-Setup-<version>.exe`, and ships `oauth-client.json` if you have one.
 
 Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together. Adding a platform
 means one entry in `src/targets.mjs` and one upload function in `src/platforms/`.

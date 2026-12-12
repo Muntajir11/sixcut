@@ -7,11 +7,11 @@ import path from 'node:path';
 // Keep the test run away from the real database.
 process.env.SIXCUT_DATA = path.join(os.tmpdir(), `sixcut-test-${process.pid}`);
 
-const { parseLevels, findSilences, pickClips, keepIntervals } = await import('../src/analyze.mjs');
+const { parseLevels, findSilences, pickClips, keepIntervals, snapToSentences } = await import('../src/analyze.mjs');
 const { buildRender } = await import('../src/render.mjs');
 const { postText, limitProblem, COVERED, COVERED_ALL } = await import('../src/targets.mjs');
 const { checkLicense, signLicense } = await import('../src/premium/license.mjs');
-const { srtToText } = await import('../src/captions.mjs');
+const { srtToText, parseSrt } = await import('../src/captions.mjs');
 
 // 10 samples per second: `loud` seconds of speech, then `quiet` seconds of room noise, repeated.
 const talk = (pattern) => pattern.flatMap(([seconds, db]) => Array(Math.round(seconds * 10)).fill(db));
@@ -123,4 +123,33 @@ test('YouTube verdict only says live when YouTube has processed the video', asyn
   assert.match(verdict(v({ uploadStatus: 'processed', privacyStatus: 'private' }), 'public').text, /it is private, not public/);
   assert.match(verdict(v({ uploadStatus: 'rejected', rejectionReason: 'duplicate' }), 'public').text, /rejected this video \(duplicate\)/);
   assert.equal(verdict(v({ uploadStatus: 'failed', failureReason: 'codec' }), 'public').state, 'problem');
+});
+
+test('parseSrt reads timings and words', () => {
+  assert.deepEqual(parseSrt('0\n00:00:01,500 --> 00:00:03,250\nHello there.\n\n1\n00:01:02,000 --> 00:01:04,000\nSecond\nline\n'),
+    [{ s: 1.5, e: 3.25, t: 'Hello there.' }, { s: 62, e: 64, t: 'Second line' }]);
+});
+
+test('snapToSentences never leaves a clip cutting someone off mid-sentence', () => {
+  const segs = [
+    { s: 0, e: 2, t: 'Welcome back.' }, { s: 2.5, e: 5, t: 'Today I want to show' }, { s: 5, e: 8, t: 'you a trick.' },
+    { s: 9, e: 12, t: 'It is simple' }, { s: 12, e: 15, t: 'and it works!' }, { s: 16, e: 30, t: 'Far away sentence.' },
+  ];
+  // Starts mid-sentence at 4 s and ends mid-sentence at 13 s: both move to the nearest boundary.
+  assert.deepEqual(snapToSentences([{ start: 4, end: 13 }], segs), [{ start: 2.5, end: 15 }]);
+  // No boundary within reach: left alone. No transcript: left alone.
+  assert.deepEqual(snapToSentences([{ start: 22, end: 24.5 }], segs, { reach: 1 }), [{ start: 22, end: 24.5 }]);
+  assert.deepEqual(snapToSentences([{ start: 4, end: 13 }], []), [{ start: 4, end: 13 }]);
+});
+
+test('proof report lists only posted items and escapes text', async () => {
+  const { proofReport } = await import('../src/premium/report.mjs');
+  const html = proofReport({ meta: { title: 'A <b>title</b>' } }, [
+    { status: 'published', targetName: 'YouTube video', title: 'T', url: 'https://youtu.be/x', publishedAt: 1, check: { state: 'live', confirmedAt: 2 } },
+    { status: 'failed', targetName: 'Facebook Reel', title: 'hidden', url: null },
+  ]);
+  assert.match(html, /A &lt;b&gt;title&lt;\/b&gt;/);
+  assert.match(html, /Confirmed by the platform/);
+  assert.match(html, /1 post /);
+  assert.doesNotMatch(html, /hidden/);
 });

@@ -150,6 +150,29 @@ body.dragging .drop { background: var(--card); }
 .sep { height: 1px; background: var(--line); margin: 16px 0; }
 .pro { font-size: 12px; color: var(--muted); border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 4px; line-height: 16px; }
 
+/* transcript */
+.transcript { max-height: 240px; overflow-y: auto; font-size: 15px; line-height: 28px; color: var(--text2); outline-offset: 4px; }
+.transcript span[data-i] { cursor: pointer; border-radius: 4px; padding: 2px 0; transition: color 140ms var(--ease); }
+.transcript span[data-i]:hover { color: var(--text); }
+.transcript span.in-clip { background: var(--accent-soft); color: var(--text); }
+.transcript span.now { color: var(--accent); }
+.transcript ::selection { background: var(--accent); color: var(--accent-ink); }
+
+/* in-app preview */
+.phone-wrap { display: flex; justify-content: center; padding: 20px; overflow-y: auto; }
+.phone { position: relative; width: 270px; aspect-ratio: 9 / 16; border-radius: 20px; overflow: hidden; background: #000; border: 1px solid var(--line-strong); flex: none; }
+.phone video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.app-top, .app-bottom, .app-side { position: absolute; pointer-events: none; }
+.app-top { top: 0; left: 0; right: 0; background: linear-gradient(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0)); }
+.app-bottom { bottom: 0; left: 0; right: 0; background: rgba(0, 0, 0, 0.45); padding: 12px 56px 12px 12px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
+.app-side { right: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 12px; padding-bottom: 8px; background: rgba(0, 0, 0, 0.25); }
+.app-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 9px; line-height: 12px; color: #fff; }
+.app-btn i { width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid #fff; }
+.app-who { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: #fff; }
+.app-who i { width: 20px; height: 20px; border-radius: 50%; background: rgba(255, 255, 255, 0.6); flex: none; }
+.app-text { font-size: 12px; line-height: 16px; color: #fff; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.app-text.muted { color: rgba(255, 255, 255, 0.7); }
+
 /* settings */
 .settings { max-width: 760px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

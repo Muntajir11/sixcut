@@ -90,6 +90,29 @@ export function pickClips(levels, silences, duration, { count, min = 15, target 
   return picked.sort((a, b) => a.start - b.start).map(({ start, end }) => ({ start, end }));
 }
 
+const endsSentence = (text) => /[.!?\u2026]["')\]]?$/.test(text);
+
+/**
+ * Move each clip's start to where a sentence begins and its end to where one finishes, when a
+ * sentence boundary is within `reach` seconds. Clips that cut someone off mid-sentence are the
+ * most common complaint about automatic clipping.
+ * @param segs transcript pieces [{ s, e, t }] in order
+ */
+export function snapToSentences(clips, segs, { reach = 4 } = {}) {
+  if (!segs.length) return clips;
+  const starts = segs.filter((seg, i) => i === 0 || endsSentence(segs[i - 1].t)).map((seg) => seg.s);
+  const ends = segs.filter((seg) => endsSentence(seg.t)).map((seg) => seg.e);
+  const near = (list, t) => {
+    const best = list.reduce((b, x) => (Math.abs(x - t) < Math.abs(b - t) ? x : b), Infinity);
+    return Math.abs(best - t) <= reach ? best : t;
+  };
+  return clips.map((c) => {
+    const start = near(starts, c.start);
+    const end = near(ends, c.end);
+    return end - start >= 3 ? { ...c, start, end } : c;
+  });
+}
+
 /**
  * The parts of [start, end] to keep once long silences are cut out, as [[from, to], ...].
  * `pad` seconds of each silence are kept on both sides so words are not clipped.
