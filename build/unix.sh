@@ -90,6 +90,7 @@ if [ "$target" = mac ]; then
   <key>CFBundleName</key><string>Sixcut</string>
   <key>CFBundleIdentifier</key><string>app.sixcut.desktop</string>
   <key>CFBundleExecutable</key><string>Sixcut</string>
+  <key>CFBundleIconFile</key><string>Sixcut</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>$version</string>
@@ -97,12 +98,20 @@ if [ "$target" = mac ]; then
   <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST
+  # App icon: the brand mark, built into an .icns with the tools every Mac has.
+  iconset="$tmp/Sixcut.iconset"; mkdir -p "$iconset"
+  for size in 16 32 128 256 512; do
+    sips -z $size $size "$root/brand/icon-1024.png" --out "$iconset/icon_${size}x${size}.png" >/dev/null
+    sips -z $((size * 2)) $((size * 2)) "$root/brand/icon-1024.png" --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$iconset" -o "$dist/Sixcut.app/Contents/Resources/Sixcut.icns"
   # Not signed with an Apple Developer ID. An ad-hoc signature lets it run on Apple silicon
   # once the user has allowed it in System Settings.
   codesign --force --deep --sign - "$dist/Sixcut.app"
   out="$dist/Sixcut-$version-mac-arm64.zip"
   ditto -c -k --keepParent "$dist/Sixcut.app" "$out"
 else
+  cp "$root/brand/icon-1024.png" "$app/sixcut.png"
   launcher | sed -e 's|APP_DIR_LINE|app="$here"; SIXCUT_DATA="${XDG_DATA_HOME:-$HOME/.local/share}/Sixcut"|' \
     -e 's|OPEN_LINES|for b in google-chrome google-chrome-stable chromium chromium-browser microsoft-edge; do if command -v "$b" >/dev/null 2>\&1; then "$b" --app="$url" >/dev/null 2>\&1 \& exit 0; fi; done; xdg-open "$url"|' \
     > "$app/sixcut"

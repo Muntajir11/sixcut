@@ -14,12 +14,41 @@ import { TARGETS, PROFILES, COVERED, postText } from './src/targets.mjs';
 import { MODELS, ensureModel, transcribe, srtToText, speechEngine } from './src/captions.mjs';
 import { ffmpegVersion } from './src/ffmpeg.mjs';
 import { pickNative } from './src/pick.mjs';
+import { shipped } from './src/platforms/shipped.mjs';
 
 // Sixcut Pro is optional. The free engine runs the same with the src/premium folder removed.
 const premium = await Promise.all([import('./src/premium/license.mjs'), import('./src/premium/suggest.mjs'), import('./src/premium/report.mjs')])
   .then(([license, ai, report]) => ({ checkLicense: license.checkLicense, suggest: ai.suggest, proofReport: report.proofReport }), () => null);
 const checkLicense = (key) => premium?.checkLicense(key) ?? { valid: false, reason: 'This build does not include Sixcut Pro.' };
 let suggesting = false;
+
+const PACKAGE = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+// The last sign-in problem per platform, so the app can show it while the person is in their browser.
+const authError = {};
+const connecting = new Set(); // platforms with a sign-in in progress
+
+/** Open a web address in the person's own default browser. */
+function openExternal(address) {
+  if (process.env.SIXCUT_NO_BROWSER) return Promise.resolve(false); // tests: let the page open it instead
+  // No shell is involved, so the "&" characters in a sign-in address are safe.
+  const [cmd, args] = process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', address]]
+    : process.platform === 'darwin' ? ['open', [address]] : ['xdg-open', [address]];
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true });
+    child.on('error', () => resolve(false));
+    child.on('spawn', () => { child.unref(); resolve(true); });
+  });
+}
+
+const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/** The small page shown in the browser tab once a sign-in has finished. */
+function signInPage(res, title, text) {
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sixcut</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f4f1;color:#111214;font:17px/1.5 "Segoe UI",system-ui,sans-serif}main{max-width:440px;padding:32px;text-align:center}svg{width:56px;height:56px}h1{font-size:28px;line-height:1.2;margin:24px 0 8px}p{color:#4a4d55;margin:0}@media(prefers-color-scheme:dark){body{background:#0c0d0f;color:#f1f1ee}p{color:#a9abb2}}</style></head>
+<body><main><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#f0a63a"/><path d="M8.2 17.4l7.6-10.8" fill="none" stroke="#111214" stroke-width="2.8" stroke-linecap="round"/></svg>
+<h1>${escapeHtml(title)}</h1><p>${escapeHtml(text)}</p></main></body></html>`);
+}
 
 const PORT = Number(process.env.PORT) || 4780;
 const HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
@@ -68,6 +97,7 @@ function publicSettings() {
       pageId: s.meta.pageId, pages: s.meta.pages.map((p) => ({ id: p.id, name: p.name, ig: p.ig })),
     },
     whisperModel: s.whisperModel, defaults: s.defaults,
+    authError,
     license: checkLicense(s.licenseKey), hasLicenseKey: Boolean(s.licenseKey), hasAnthropicKey: Boolean(s.anthropicApiKey),
   };
 }
@@ -91,9 +121,15 @@ const routes = {
   'GET /api/state': () => ({
     settings: publicSettings(), connections: jobs.connections(), targets: TARGETS, profiles: PROFILES, covered: COVERED, models: MODELS,
     projects: db.projects.map(summary), posts: db.posts.map(postView), folders: db.folders, dataDir: DATA,
+    version: PACKAGE.version, repo: PACKAGE.homepage ?? '', relayHost: shipped.relay ? new URL(shipped.relay).host : '',
   }),
 
   'GET /api/privacy': () => ({ log: db.network ?? [], dataDir: DATA }),
+  'POST /api/reveal-data': () => {
+    const cmd = process.platform === 'win32' ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+    spawn(cmd, [DATA], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+    return {};
+  },
 
   // The system's own file or folder dialog. The browser cannot show one that returns a real path.
   'POST /api/pick': async (req) => pickNative((await readJson(req)).kind === 'folder' ? 'folder' : 'file'),
@@ -146,6 +182,9 @@ const routes = {
       const t = pick(body.targets, Object.keys(TARGETS));
       Object.assign(p.targets, t);
       Object.assign(db.settings.defaults.targets, t);
+      for (const post of db.posts) {
+        if (post.projectId === id && post.status === 'queued' && p.targets[post.target] === false) post.status = 'canceled';
+      }
     }
     if (body.meta) {
       const m = pick(body.meta, ['title', 'description', 'tags', 'privacy', 'overrides']);
@@ -154,7 +193,10 @@ const routes = {
       if ('overrides' in m && (typeof m.overrides !== 'object' || !m.overrides)) throw new HttpError(400, 'Invalid overrides.');
       Object.assign(p.meta, m);
     }
-    if (body.autopilot) p.autopilot = body.autopilot;
+    if (['off', 'render', 'publish'].includes(body.autopilot)) {
+      p.autopilot = body.autopilot;
+      if (body.autopilot === 'off') delete p.schedule; // "Cancel" pressed while the video was still being read
+    }
     // A post that is already queued must go out with the edit, not with the file rendered before it.
     if (p.status === 'ready' && db.posts.some((x) => x.projectId === id && x.status === 'queued')) jobs.planOutputs(p);
     save();
@@ -207,6 +249,8 @@ const routes = {
     if (!['queued', 'failed', 'canceled'].includes(post.status)) throw new HttpError(409, 'This post has already gone out or is uploading.');
     const { when } = readSchedule(await readJson(req));
     Object.assign(post, { status: 'queued', scheduledAt: when, error: null, progress: 0 });
+    const project = getProject(post.projectId);
+    if (project?.status === 'ready') jobs.planOutputs(project);
     save();
     jobs.kick();
     return postView(post);
@@ -338,10 +382,18 @@ const routes = {
   },
 
   // OAuth: the browser goes to Google or Meta and comes back to this computer with a code.
-  'GET /oauth/google/start': (req, url, params, res) => startOAuth(res, () => youtube.authUrl(`${origin(req)}/oauth/google/callback`)),
-  'GET /oauth/google/callback': (req, url, params, res) => finishOAuth(res, url, (q) => youtube.finishAuth(q, `${origin(req)}/oauth/google/callback`)),
-  'GET /oauth/meta/start': (req, url, params, res) => startOAuth(res, () => meta.authUrl(`${origin(req)}/oauth/meta/callback`)),
-  'GET /oauth/meta/callback': (req, url, params, res) => finishOAuth(res, url, (q) => meta.finishAuth(q, `${origin(req)}/oauth/meta/callback`)),
+  // Sign-in happens in the person's own browser, where they can see the real address
+  // (google.com, facebook.com) and use the password manager they already trust.
+  'POST /api/connect/:platform': async (req, url, { platform }) => {
+    const service = platform === 'youtube' ? youtube : platform === 'meta' ? meta : null;
+    if (!service) throw new HttpError(404, 'Unknown platform');
+    delete authError[platform];
+    connecting.add(platform);
+    const address = service.authUrl(`${origin(req)}/oauth/${platform === 'youtube' ? 'google' : 'meta'}/callback`);
+    return { address, opened: await openExternal(address) };
+  },
+  'GET /oauth/google/callback': (req, url, params, res) => finishOAuth(res, url, 'youtube', 'YouTube', (q) => youtube.finishAuth(q, `${origin(req)}/oauth/google/callback`)),
+  'GET /oauth/meta/callback': (req, url, params, res) => finishOAuth(res, url, 'meta', 'Facebook', (q) => meta.finishAuth(q, `${origin(req)}/oauth/meta/callback`)),
 };
 
 // { scheduledAt: ISO time or null, stagger: minutes between platforms } from a request body.
@@ -360,14 +412,18 @@ function ready(id) {
   if (p.status !== 'ready') throw new HttpError(409, 'This video is still being analysed.');
   return p;
 }
-function startOAuth(res, authUrl) {
-  try { redirect(res, authUrl()); } catch (e) { redirect(res, `/#/accounts?error=${encodeURIComponent(e.message)}`); }
-}
-async function finishOAuth(res, url, finish) {
+async function finishOAuth(res, url, platform, name, finish) {
   const q = Object.fromEntries(url.searchParams);
-  let error = q.error_description || q.error || '';
+  let error = q.error === 'access_denied' ? 'The sign-in was cancelled before it finished.' : (q.error_description || q.error || '');
   if (!error) await finish(q).catch((e) => { error = e.message; });
-  redirect(res, `/#/accounts${error ? `?error=${encodeURIComponent(error)}` : ''}`);
+  if (error) {
+    // Shown in the app only if this app started the sign-in; any page can open this address.
+    if (connecting.delete(platform)) authError[platform] = error;
+    return signInPage(res, `${name} was not connected`, `${error} Close this tab, go back to Sixcut and try again.`);
+  }
+  connecting.delete(platform);
+  delete authError[platform];
+  signInPage(res, `${name} is connected`, 'You can close this tab and go back to Sixcut.');
 }
 
 const compiled = Object.entries(routes).map(([key, handler]) => {

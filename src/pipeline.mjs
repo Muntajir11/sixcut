@@ -13,6 +13,8 @@ import { TARGETS, limitProblem, postText, staggerTimes } from './targets.mjs';
 import * as youtube from './platforms/youtube.mjs';
 import * as meta from './platforms/meta.mjs';
 
+const MISSED_AFTER = 6 * 3600 * 1000; // a post this overdue is held for the person instead of sent
+
 export const VIDEO_EXT = new Set(['.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v']);
 
 export const connections = () => ({
@@ -77,6 +79,7 @@ async function analyze(project) {
     project.autopilot = 'off';
     planOutputs(project);
     if (publish) createPosts(project, project.schedule ?? {});
+    delete project.schedule;
   }
 }
 
@@ -225,9 +228,11 @@ export function createPosts(project, { scheduledAt = null, only = null, stagger 
       const dup = db.posts.find((p) => p.projectId === project.id && p.target === targetId && p.clipId === seg.id
         && ['queued', 'uploading', 'published'].includes(p.status));
       if (dup) { skipped.push({ target: targetId, reason: `${t.name}: already ${dup.status}` }); continue; }
-      // A failed or canceled attempt is put back in the queue, so there is never a second row that
-      // a later Retry could upload on top of this one.
+      // An earlier attempt that failed or was cancelled is reused rather than doubled, and only when
+      // this request names its target. "Post everything" must not revive a post the person cancelled,
+      // or resend one that failed after its file had already gone.
       const again = db.posts.find((p) => p.projectId === project.id && p.target === targetId && p.clipId === seg.id);
+      if (again && !only) { skipped.push({ target: targetId, reason: `${t.name}: ${again.status} earlier. Use Retry to send it.` }); continue; }
       if (again) {
         Object.assign(again, { status: 'queued', scheduledAt: times[t.platform] ?? null, error: null, note: null, progress: 0 });
         created.push(again);
@@ -242,7 +247,7 @@ export function createPosts(project, { scheduledAt = null, only = null, stagger 
     }
   }
   // Kept on the video so the home screen can say why a platform was left out.
-  project.skipped = skipped.filter((s) => !/: already /.test(s.reason));
+  project.skipped = skipped.filter((s) => !/: already |earlier\. Use Retry/.test(s.reason));
   save();
   kick();
   return { created, skipped };
@@ -346,7 +351,6 @@ function nextUpload() {
   return null;
 }
 
-const MISSED_AFTER = 6 * 3600 * 1000;
 const busy = { cpu: false, upload: false, check: false };
 async function work(lane, next) {
   if (busy[lane]) return;
@@ -377,6 +381,10 @@ export function start() {
       // Not retried automatically: the platform may have received it, and a blind retry could post twice.
       post.status = 'failed';
       post.error = 'Sixcut was closed during this upload. Check the platform, then retry if it is not there.';
+    } else if (post.status === 'queued' && !post.scheduledAt && Date.now() - post.createdAt > MISSED_AFTER) {
+      // Asked for "now" long ago and never sent: hold it rather than post at a moment nobody chose.
+      post.status = 'failed';
+      post.error = 'Sixcut was closed before this went out. Retry to post it now.';
     }
   }
   save();

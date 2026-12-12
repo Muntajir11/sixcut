@@ -31,7 +31,10 @@ directly to YouTube and Meta to publish. There is no Sixcut server anywhere.
 | `src/targets.mjs` | The six targets, their limits, and how text is shaped per platform |
 | `src/pipeline.mjs` | The job loop: analyse, render, upload |
 | `src/watch.mjs` | Watched folders and the server-side file browser |
-| `src/platforms/` | YouTube and Meta uploaders |
+| `src/pick.mjs` | The operating system's own file and folder dialogs |
+| `src/privacy.mjs` | The log of every connection the program makes, shown on the Privacy screen |
+| `src/platforms/` | YouTube and Meta uploaders, and `shipped.mjs` for a build's own sign-in settings |
+| `relay/` | Optional sign-in relay a publisher can host (see RELAY.md) |
 | `src/premium/` | Licence check and AI suggestions (Sixcut Pro) |
 | `public/` | The browser app: plain HTML, CSS and JS modules, no build step |
 
@@ -49,6 +52,22 @@ directly to YouTube and Meta to publish. There is no Sixcut server anywhere.
    -14 LUFS, with a bitrate cap that keeps it under the strictest size limit for its shape.
 4. **Publish.** A post is one file going to one target. Posts are uploaded straight from disk to
    the platform. A scheduled post waits until its time.
+
+## Signing in
+
+Sign-in happens in the person's own default browser, not inside the app window, so they can see
+the real address and use their own password manager. The app asks the engine to start
+(`POST /api/connect/:platform`), the engine opens the browser at Google or Facebook, and the
+platform sends the browser back to `http://localhost:4780/oauth/.../callback`. The engine swaps
+the code for a token (with PKCE for Google), stores it in `data/db.json`, and shows a small
+"connected, you can close this tab" page. Meanwhile the app window waits and updates by itself.
+
+## Scheduling
+
+A post is "queued" with an optional time. `staggerTimes` in `src/targets.mjs` spreads platforms
+out in a fixed order (YouTube, Facebook, Instagram) when asked. The upload worker looks every few
+seconds for queued posts whose time has come. Nothing else holds the schedule, so it runs only
+while Sixcut is running.
 
 ## The job loop
 

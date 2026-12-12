@@ -4,15 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sixcut</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='7' fill='%23111214'/%3E%3Cpath d='M8.2 17.4l7.6-10.8' stroke='%23f0a63a' stroke-width='2.8' stroke-linecap='round'/%3E%3C/svg%3E">
-<script>document.documentElement.dataset.theme = localStorage.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6.5' fill='%23f0a63a'/%3E%3Cpath d='M8.2 17.4l7.6-10.8' fill='none' stroke='%23111214' stroke-width='2.8' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#f4f4f1">
+<script>
+// Theme is chosen before the first paint, and the window's title bar is tinted to match the page.
+document.documentElement.dataset.theme = new URLSearchParams(location.search).get("theme") || localStorage.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+document.querySelector('meta[name="theme-color"]').content = document.documentElement.dataset.theme === "dark" ? "#0c0d0f" : "#f4f4f1";
+</script>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header class="top">
   <div class="top-in">
     <a class="brand" href="#/" aria-label="Sixcut home">
-      <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="var(--ink)"/><path d="M8.2 17.4l7.6-10.8" stroke="var(--accent)" stroke-width="2.8" stroke-linecap="round"/></svg>
+      <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#f0a63a"/><path d="M8.2 17.4l7.6-10.8" fill="none" stroke="#111214" stroke-width="2.8" stroke-linecap="round"/></svg>
       Sixcut
     </a>
     <nav id="nav" aria-label="Main"></nav>
@@ -20,6 +25,7 @@
   </div>
 </header>
 <main id="view" tabindex="-1"></main>
+<footer id="foot"></footer>
 <div id="modal"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="/app.js"></script>

@@ -19,7 +19,7 @@ $owner.Show(); $owner.Activate()
 ${folder
   ? "$d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = 'Choose the folder Sixcut should watch'; $d.ShowNewFolderButton = $true"
   : "$d = New-Object System.Windows.Forms.OpenFileDialog; $d.Title = 'Choose a video'; $d.Filter = 'Videos|*.mp4;*.mov;*.mkv;*.webm;*.avi;*.m4v|All files|*.*'"}
-if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write(${folder ? '$d.SelectedPath' : '$d.FileName'}) }
+if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write(${folder ? '$d.SelectedPath' : '$d.FileName'}) } else { [Console]::Out.Write('::closed::') }
 $owner.Close()`;
 
 export async function pickNative(kind) {
@@ -38,5 +38,8 @@ export async function pickNative(kind) {
     if (result.missing) result = await run('kdialog', folder ? ['--getexistingdirectory', '.'] : ['--getopenfilename', '.', 'Videos (*.mp4 *.mov *.mkv *.webm *.avi *.m4v)']);
   }
   if (result.missing || (result.code !== 0 && result.code !== 1)) return { unsupported: true };
-  return result.out ? { path: result.out.replace(/\/$/, '') } : { canceled: true };
+  if (result.out === '::closed::') return { canceled: true };
+  // On Windows, no answer at all means the dialog never opened (a locked-down PC), so the app shows its own list.
+  if (!result.out) return process.platform === 'win32' ? { unsupported: true } : { canceled: true };
+  return { path: result.out.replace(/\/$/, '') };
 }

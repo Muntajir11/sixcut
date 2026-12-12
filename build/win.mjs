@@ -39,17 +39,15 @@ fs.writeFileSync(path.join(app, 'THIRD-PARTY.txt'), [
   '',
 ].join('\r\n'));
 
-// Icon: the Sixcut mark, drawn here so no binary file lives in the repository.
+// Icon: the brand mark, scaled from brand/icon-1024.png into a Windows .ico.
 const ico = path.join(dist, 'sixcut.ico');
 run('powershell', ['-NoProfile', '-Command', `
   Add-Type -AssemblyName System.Drawing
+  $src = [System.Drawing.Image]::FromFile('${path.join(root, 'brand', 'icon-1024.png').replaceAll("'", "''")}')
   $b = New-Object System.Drawing.Bitmap 256,256
   $g = [System.Drawing.Graphics]::FromImage($b)
-  $g.SmoothingMode = 'AntiAlias'
-  $g.Clear([System.Drawing.Color]::FromArgb(17,18,20))
-  $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(240,166,58)), 30
-  $pen.StartCap = 'Round'; $pen.EndCap = 'Round'
-  $g.DrawLine($pen, 94, 186, 166, 74)
+  $g.InterpolationMode = 'HighQualityBicubic'; $g.SmoothingMode = 'AntiAlias'; $g.PixelOffsetMode = 'HighQuality'
+  $g.DrawImage($src, 0, 0, 256, 256)
   $m = New-Object System.IO.MemoryStream
   $b.Save($m, [System.Drawing.Imaging.ImageFormat]::Png)
   $png = $m.ToArray()

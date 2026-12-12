@@ -9,4 +9,7 @@ import { ROOT } from '../store.mjs';
 let file = {};
 try { file = JSON.parse(fs.readFileSync(path.join(ROOT, 'oauth-client.json'), 'utf8')); } catch { /* none shipped */ }
 
-export const shipped = { relay: String(file.relay ?? '').replace(/\/$/, ''), google: file.google ?? {}, meta: file.meta ?? {} };
+let relay = String(file.relay ?? '').replace(/\/$/, '');
+try { if (relay) new URL(relay); } catch { relay = ''; } // a mistyped address means "no relay", not a broken app
+
+export const shipped = { relay, google: file.google ?? {}, meta: file.meta ?? {} };

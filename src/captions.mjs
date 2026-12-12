@@ -23,7 +23,7 @@ export function speechEngine() {
   return how;
 }
 
-let downloading = null;
+const downloading = {}; // model name -> download in progress
 /** Fetch the speech model once. This is the only download Sixcut ever makes. */
 export async function ensureModel(name, onProgress) {
   if (!(name in MODELS)) throw new Error(`Unknown caption model "${name}".`);
@@ -32,7 +32,7 @@ export async function ensureModel(name, onProgress) {
   }
   const file = modelPath(name);
   if (fs.existsSync(file)) return file;
-  downloading ??= (async () => {
+  downloading[name] ??= (async () => {
     fs.mkdirSync(MODEL_DIR, { recursive: true });
     const modelUrl = `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-${name}.bin`;
     record(modelUrl, 0);
@@ -45,8 +45,8 @@ export async function ensureModel(name, onProgress) {
     };
     await pipeline(Readable.fromWeb(res.body), counter, fs.createWriteStream(file + '.part'));
     fs.renameSync(file + '.part', file);
-  })().finally(() => { downloading = null; });
-  await downloading;
+  })().finally(() => { delete downloading[name]; });
+  await downloading[name];
   return file;
 }
 

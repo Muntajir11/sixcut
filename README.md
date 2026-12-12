@@ -1,8 +1,23 @@
-# Sixcut
+<p align="center">
+  <img src="brand/sixcut-mark.svg" width="72" alt="Sixcut">
+</p>
 
-**Drop a video. Press one button. It is posted to YouTube, Facebook and Instagram, straight from your own computer.**
+<h1 align="center">Sixcut</h1>
 
-Sixcut takes a raw recording and turns it into everything you would normally make by hand:
+<p align="center">
+  <b>Post one video to YouTube, Facebook and Instagram, from your own computer.</b><br>
+  Free and open source. No account, no upload to anyone's server, no watermark.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Muntajir11/sixcut/releases/latest"><b>Download for Windows, macOS or Linux</b></a>
+</p>
+
+![Sixcut: one video on the left, the six places it goes on the right](docs/img/post.png)
+
+## What it does
+
+You give it one video. It makes the six posts you would otherwise make by hand, and publishes them.
 
 | | Full video | Short clips |
 | --- | --- | --- |
@@ -10,177 +25,157 @@ Sixcut takes a raw recording and turns it into everything you would normally mak
 | **Facebook** | Video, 16:9 | Reels, 9:16 |
 | **Instagram** | Video, 4:5 | Reels, 9:16 |
 
-Then it publishes them, now or on a schedule, straight from your computer to your accounts.
+- **Cuts the short clips for you**, and never mid-sentence. Or read the transcript and drag across the
+  words you want.
+- **Writes the captions** on your computer and keeps them clear of each app's buttons.
+- **Fits every shape**, evens out the sound, and checks each platform's length and size limits.
+- **Posts now or on a schedule**, all at once or one platform after another.
+- **Tells you when each post is really live**, by asking the platform, and shows you the link.
 
-- **Nothing is uploaded to us.** There is no "us". Sixcut is a program on your computer. Your
-  videos go only to the platforms you connect, and only when you publish.
-- **Point it at a folder.** Choose the folder you record into and Sixcut picks up every new
-  video by itself: analyses it, cuts the clips, renders every format, and can publish too.
-- **Free and open source.** The whole engine is AGPL-3.0. No watermark, no upload limit, no account.
+## Is it safe to connect my accounts?
 
-## What it does to a video
+A fair question for any app you have not heard of. Here is exactly what happens, and how to check
+it yourself.
 
-1. **Writes down what you said.** Every video is transcribed on your computer. Read it, drag across
-   the words you want, and that is a clip. No scrubbing.
-2. **Never cuts you off mid-sentence.** Suggested clips start where a sentence starts and end where
-   one ends.
-3. **Fits every shape.** Landscape, vertical and 4:5, either cropped to fill or with the whole
-   picture kept and the edges blurred.
-4. **Keeps captions out from under the buttons.** Captions are placed clear of the areas YouTube,
-   Instagram and Facebook cover with their own text and buttons, and **See it in the app** shows
-   each clip with those areas drawn on, before you post.
-5. **Fixes the sound.** Evens out loudness to the level the platforms expect, and can cut dead air.
-6. **Posts now or later.** One click sends it everywhere, or press Later to pick a date and time, and
-   optionally spread the platforms out (YouTube first, then Facebook an hour later, then Instagram).
-   The Schedule screen shows everything coming up on a calendar, where you can move, cancel or post any
-   item now. Scheduled posts go out from this computer, so Sixcut must be running at that time.
-7. **Posts in one click.** One title, description and tag set, with different wording per platform
-   if you want it. Sixcut respects each platform's limits and tells you when a clip is too long for one.
-8. **Checks it really went live.** After uploading, Sixcut asks the platform about each post and
-   only calls it live when the platform confirms it. If YouTube changed the visibility or rejected
-   the video, you are told.
+```mermaid
+flowchart LR
+    You["Your computer<br/>Sixcut runs here"] -- your video --> YT["YouTube"]
+    You -- your video --> FB["Facebook"]
+    You -- your video --> IG["Instagram"]
+```
 
-## Install
+There is no fourth box. Sixcut is a program on your computer, not a website. It has no servers,
+so there is nowhere else for your videos or sign-ins to go.
 
-### Windows: one file
+**Signing in**
 
-Download **Sixcut-Setup.exe** from the Releases page and double-click it. Everything Sixcut needs
-is inside, so there is nothing else to install. It adds Sixcut to the Start menu and the desktop,
-installs for your user only (no administrator password), and keeps your library in
-`%APPDATA%\Sixcut`. To stop it, use **Quit Sixcut** at the bottom of Settings.
+- You sign in on **google.com** or **facebook.com**, in your own browser, where you can see the
+  address bar. Sixcut never sees your password.
+- Before you connect, the app shows what it is about to ask for:
 
-Windows may show a blue "Windows protected your PC" box the first time, because the installer is
-not yet signed with a paid certificate. Choose **More info**, then **Run anyway**.
+  | | Sixcut asks to | It never |
+  | --- | --- | --- |
+  | **YouTube** | Upload videos to your channel. See your channel's name. | Deletes or changes videos you already have. Reads Gmail, Drive or anything else. |
+  | **Facebook and Instagram** | See which Pages you manage. Publish videos and Reels to the Page you pick, and to the Instagram account linked to it. | Reads your messages or friends list. Posts anything you did not ask it to. |
 
-### macOS (Apple silicon)
+- The sign-in is kept in a folder on your computer, and the app shows you where.
+- You can disconnect in the app, or remove Sixcut's access at
+  [Google](https://myaccount.google.com/connections) or
+  [Facebook](https://www.facebook.com/settings/?tab=business_tools), at any time.
 
-Download **Sixcut-mac-arm64.zip** from the Releases page, unzip it and move **Sixcut** to your
-Applications folder. The first time, macOS will refuse to open it because the app is not yet signed
-with an Apple Developer ID: open **System Settings**, **Privacy & Security**, scroll down and press
-**Open Anyway**. Your library is kept in `~/Library/Application Support/Sixcut`.
+**Check it yourself**
 
-### Linux (64-bit)
+![The Privacy screen lists every connection the program makes](docs/img/privacy.png)
 
-Download **Sixcut-linux-x64.tar.gz** from the Releases page, unpack it and run `./sixcut` inside
-the `Sixcut` folder. Your library is kept in `~/.local/share/Sixcut`.
+- **The Privacy screen** in the app lists every connection the program has made: where to, how
+  many times, and how much it sent.
+- **The code is all here.** Every network request the program makes is in five short files:
+  [`net.mjs`](src/platforms/net.mjs), [`youtube.mjs`](src/platforms/youtube.mjs) and
+  [`meta.mjs`](src/platforms/meta.mjs) (the platforms), [`captions.mjs`](src/captions.mjs) (the
+  one-time model download) and [`suggest.mjs`](src/premium/suggest.mjs) (Sixcut Pro suggestions).
+- **No analytics, no telemetry, no update checks,** and no fonts or scripts loaded from the internet.
 
-Captions and the transcript editor work on both: these downloads carry their own copy of Whisper.
-The macOS and Linux downloads are built automatically, and each build transcribes a spoken test
-sentence before it is published, but they have not been tried by hand on real machines yet.
-
-### Running from source
-
-You need two things:
-
-- **Node.js 22 or newer**: <https://nodejs.org>
-- **FFmpeg 8 or newer** (a "full" build, which includes Whisper for captions)
-  - Windows: `winget install Gyan.FFmpeg`
-  - macOS: `brew install ffmpeg`
-  - Linux: your package manager, or <https://ffmpeg.org/download.html>
-
-Then download this repository (green **Code** button, **Download ZIP**, or `git clone`) and run:
-
-- **Windows:** double-click `start.bat`
-- **macOS / Linux:** run `./start.sh`
-- **Anywhere:** `node server.mjs`
-
-Sixcut opens in your browser at <http://localhost:4780>.
-
-## First video in two minutes
-
-1. Press **Add video** and pick a file, or drag one into the window. To automate it, press
-   **Watch a folder** and choose where your recordings land.
-2. Sixcut analyses it and proposes clips. Adjust them if you like.
-3. Press **Render files**. Preview every version in the page, or press **Open folder** to grab
-   the MP4s and upload them yourself.
-4. To let Sixcut publish for you, connect your accounts once in **Settings**:
-   - [Connect YouTube](docs/SETUP-YOUTUBE.md) (about 10 minutes, one time)
-   - [Connect Facebook and Instagram](docs/SETUP-META.md) (about 15 minutes, one time)
-5. Press **Publish now**, or pick a time and press **Schedule**.
-
-### Why do I need my own API keys?
-
-YouTube and Meta only let an *app* upload on your behalf. Hosted tools use their own app and
-route your videos through their servers. Sixcut has no servers, so there are two ways to connect:
-
-- **One click.** A build of Sixcut can ship its publisher's Google sign-in. Then you press
-  **Connect YouTube**, choose your channel on Google's own page, and you are done. Your password
-  is typed at Google, never into Sixcut, and the sign-in is stored only on your computer. If your
-  copy shows a single Connect button under Settings, YouTube, it has this.
-- **Your own keys.** You create your own small app with Google or Meta, which is free and means
-  nobody sits between you and your channel. The setup guides walk through every click.
-
-If you publish your own build of Sixcut, [docs/ONE-CLICK.md](docs/ONE-CLICK.md) (YouTube) and
-[docs/RELAY.md](docs/RELAY.md) (YouTube, Facebook and Instagram) explain how to ship one-click
-sign-in. Builds that use a relay send the one-time sign-in code, and the token that comes back, through
-the publisher's relay once. Videos never go through it.
-
-## Privacy
-
-The **Privacy** screen in the app lists every connection the Sixcut program has made: where, how many
-times and how much it sent, so you can check these claims yourself.
-
-Sixcut makes network requests to exactly these places:
+The complete list of places Sixcut connects to:
 
 | Where | When | What is sent |
 | --- | --- | --- |
-| Google / YouTube | When you connect or publish to YouTube | Sign-in, your video and its text |
-| Meta | When you connect or publish to Facebook or Instagram | Sign-in, your video and its text |
-| Hugging Face | Once, the first time captions are made | Nothing about you. It downloads the Whisper speech model (about 150 MB) |
-| Anthropic (Claude API) | Only in Sixcut Pro, only when you press **Suggest** | The transcript text of that video, under your own API key |
+| Google / YouTube | When you connect or post to YouTube | Your sign-in, your video and its text |
+| Meta | When you connect or post to Facebook or Instagram | Your sign-in, your video and its text |
+| Hugging Face | Once, the first time captions are made | Nothing about you. It downloads the speech model (about 150 MB) |
+| Anthropic | Only in Sixcut Pro, only when you press Suggest | The transcript text of that video, under your own key |
 
-No analytics, no telemetry, no update checks, no fonts or scripts loaded from the internet. Your
-library, rendered files and sign-in tokens live in the `data/` folder next to the program. Delete
-that folder and Sixcut forgets everything. Treat `data/db.json` like a password file: it holds
-the tokens that let Sixcut post to your accounts.
+One exception to know about: someone who publishes their own build of Sixcut can add a small
+sign-in relay so their users connect with one click ([docs/RELAY.md](docs/RELAY.md)). In such a
+build, the sign-in code passes through that publisher's relay once. Videos never do. The Privacy
+screen names the relay when a build uses one, and the builds on this page do not.
+
+## Download
+
+Get the latest version from the [Releases page](https://github.com/Muntajir11/sixcut/releases/latest).
+
+| System | File | First run |
+| --- | --- | --- |
+| **Windows** | `Sixcut-Setup-x.y.z.exe` | Windows may say "Windows protected your PC", because the installer is not yet signed with a paid certificate. Choose **More info**, then **Run anyway**. |
+| **macOS** (Apple silicon) | `Sixcut-x.y.z-mac-arm64.zip` | Unzip and move Sixcut to Applications. macOS blocks it the first time because it is not yet signed with an Apple Developer ID: open **System Settings**, **Privacy & Security**, and press **Open Anyway**. |
+| **Linux** (64-bit) | `Sixcut-x.y.z-linux-x64.tar.gz` | Unpack it and run `./sixcut`. |
+
+Everything Sixcut needs is inside the download. It installs for your user only and needs no
+administrator password. Those first-run warnings appear because signing certificates cost money
+this project has not spent yet, not because of anything the app does.
+
+## Your first post
+
+![The welcome screen](docs/img/welcome.png)
+
+1. **Connect an account** under Accounts. The app walks you through it.
+2. **Add a video**: drag it into the window or press Add video.
+3. **Press Post.** Each place shows its progress and turns green when the platform confirms the
+   post is live.
+
+To hand off the routine, press **Watch a folder** and choose the folder you record into. Sixcut
+picks up every new video by itself. Your original files are never changed, moved or deleted.
+
+![The Schedule screen](docs/img/schedule.png)
+
+### About connecting accounts
+
+YouTube and Meta only let an *app* post on your behalf, and they give each app a key. Hosted tools
+keep that key on their servers and route your videos through them. Sixcut has no servers, so:
+
+- **For now, you create your own free key** with Google or Meta, once. It takes 10 to 15 minutes
+  and the Accounts screen opens the right page for each step. Guides:
+  [YouTube](docs/SETUP-YOUTUBE.md), [Facebook and Instagram](docs/SETUP-META.md).
+- **One-click connect** is built, and becomes available once the project's own apps have passed
+  Google's and Meta's reviews. See [docs/ONE-CLICK.md](docs/ONE-CLICK.md).
+
+## What Sixcut does not do
+
+- **Scheduled posts go out only while Sixcut is running** and the computer is awake. There is no
+  server to send them for you. That is the trade for keeping everything on your machine.
+- **It does not pick "viral moments".** It finds where you start and stop talking and proposes
+  clips; you decide.
+- **It is new.** YouTube posting has been tested on a real channel. Facebook and Instagram posting
+  follow Meta's documented steps but have had little real-world use yet, and the macOS and Linux
+  downloads are built and start-tested automatically but not yet widely tried. Please
+  [report what you find](https://github.com/Muntajir11/sixcut/issues).
+- **No TikTok, X or LinkedIn yet.**
 
 ## Sixcut Pro
 
-Everything above is free and always will be. **Sixcut Pro** adds two things:
+Everything above is free and stays free. **Sixcut Pro** adds two things for people who do this for
+a living:
 
-- **Proof of posting.** A printable page listing every post from a video with its link, the time
-  it went out and the platform's own confirmation that it is live. Send it to a sponsor or client
-  instead of a folder of screenshots.
-- **Suggestions.** Title, description and tags written from what is actually said in your video,
-  for each platform.
+- **Proof of posting.** A printable page listing every post from a video with its link, when it
+  went out, and the platform's own confirmation that it is live. Send it to a sponsor instead of a
+  folder of screenshots.
+- **Suggestions.** Title, description and tags written from what is actually said in your video.
 
 Pro needs a licence key (Settings, Sixcut Pro). Suggestions also need your own Anthropic API key.
 Licence keys are checked on your computer; there is no licence server.
 
-## Good to know
-
-- **Scheduled posts go out only while Sixcut is running.** Leave it open, or publish now.
-- **YouTube may hold uploads from a brand-new API project as private** until Google has reviewed
-  the project. If your uploads appear as private, see the note in the YouTube guide.
-- **"Instagram video"** is posted as a Reel that also appears in your feed, which is how Instagram
-  handles all video. It is rendered at 4:5 so it fills the feed.
-- **Limits Sixcut enforces for you:** YouTube Shorts up to 3 minutes, Facebook Reels 3 to 90
-  seconds, Instagram up to 15 minutes and 300 MB.
-- Your original video files are never changed, moved or deleted.
-
 ## For developers
 
 ```
-node --test        # unit tests for the engine
-node server.mjs    # run it
+node server.mjs    # run it: opens http://localhost:4780
+node --test        # the tests
 ```
 
-The core has no runtime dependencies beyond Node.js and FFmpeg. The only npm package is the
-optional Claude SDK used by Sixcut Pro (`npm install` to enable it). Environment variables:
-`PORT` (default 4780), `SIXCUT_DATA` (data folder), `SIXCUT_NO_OPEN=1` (do not open the browser),
-`FFMPEG_PATH` and `FFPROBE_PATH`.
+To run from source you need Node.js 22 or newer and FFmpeg 8 or newer (a "full" build, which
+includes Whisper for captions: `winget install Gyan.FFmpeg`, or `brew install ffmpeg`). The core
+has no npm dependencies; `npm install` only adds the optional Claude SDK that Sixcut Pro uses.
 
-The macOS and Linux downloads are built by GitHub Actions (`.github/workflows/release.yml`) whenever
-a release is published, and attached to it. To build the Windows installer, install Inno Setup 6 (`winget install JRSoftware.InnoSetup`) and run
-`node build/win.mjs`. It bundles the Node.js and FFmpeg on your machine into
-`dist/Sixcut-Setup-<version>.exe`, and ships `oauth-client.json` if you have one.
-
-Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together. Adding a platform
-means one entry in `src/targets.mjs` and one upload function in `src/platforms/`.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it fits together.
+- Adding a platform means one entry in `src/targets.mjs` and one upload function in `src/platforms/`.
+- `node build/win.mjs` builds the Windows installer (needs Inno Setup 6). The macOS and Linux
+  downloads are built by GitHub Actions when a release is published.
+- Environment variables: `PORT` (default 4780), `SIXCUT_DATA` (data folder), `SIXCUT_NO_OPEN=1`,
+  `FFMPEG_PATH`, `FFPROBE_PATH`, `WHISPER_CLI`.
+- [brand/](brand/): the mark, colours and type.
 
 ## Licence
 
-[AGPL-3.0](LICENSE). You can use, change and share Sixcut freely. If you run a changed version as
-a service for other people, you must share your changes under the same licence.
+[AGPL-3.0](LICENSE). Use it, change it and share it freely. If you run a changed version as a
+service for other people, share your changes under the same licence.
 
-Interface design pass uses [unslop](https://x.com/heydamir) by Damir Sokolovsky, CC BY 4.0.
+Bundled fonts: Figtree and Bricolage Grotesque, both under the SIL Open Font License.
+Interface design informed by [unslop](https://x.com/heydamir) by Damir Sokolovsky, CC BY 4.0.
