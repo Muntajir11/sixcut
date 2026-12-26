@@ -13,8 +13,14 @@ const SCOPE = 'pages_show_list,pages_read_engagement,pages_manage_posts,instagra
 
 const m = () => db.settings.meta;
 const page = () => m().pages.find((p) => p.id === m().pageId) ?? m().pages[0];
-export const facebookConnected = () => Boolean(m().userToken && page());
-export const instagramConnected = () => Boolean(m().userToken && page()?.ig);
+// Facebook sign-ins end after about 60 days. Past that date nothing can be posted, so it does not count as connected.
+const signedIn = () => Boolean(m().userToken) && (!m().expiresAt || m().expiresAt > Date.now());
+export const facebookConnected = () => Boolean(signedIn() && page());
+export const instagramConnected = () => Boolean(signedIn() && page()?.ig);
+/** The Page or Instagram account a post would go to now. */
+export const accountId = (platform) => (platform === 'instagram' ? page()?.ig?.id : page()?.id) ?? null;
+/** Days until the Facebook sign-in ends, or null when not signed in. */
+export const daysLeft = () => (m().userToken && m().expiresAt ? Math.floor((m().expiresAt - Date.now()) / 86400e3) : null);
 
 // A creator's own Meta app wins; otherwise the publisher's app, signed in through the relay.
 export const oneClick = () => Boolean(shipped.meta.appId && shipped.relay);

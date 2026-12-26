@@ -30,11 +30,12 @@ export async function pickNative(kind) {
   } else if (process.platform === 'darwin') {
     result = await run('osascript', ['-e', folder
       ? 'POSIX path of (choose folder with prompt "Choose the folder Sixcut should watch")'
-      : 'POSIX path of (choose file with prompt "Choose a video" of type {"public.movie"})']);
+      // No type filter: macOS greys out .mkv and other files it has no viewer for. Sixcut checks the file itself.
+      : 'POSIX path of (choose file with prompt "Choose a video")']);
   } else {
     result = await run('zenity', folder
       ? ['--file-selection', '--directory', '--title=Choose the folder Sixcut should watch']
-      : ['--file-selection', '--title=Choose a video', '--file-filter=Videos | *.mp4 *.mov *.mkv *.webm *.avi *.m4v', '--file-filter=All files | *']);
+      : ['--file-selection', '--title=Choose a video', '--file-filter=Videos | *.mp4 *.mov *.mkv *.webm *.avi *.m4v *.MP4 *.MOV *.MKV *.WEBM *.AVI *.M4V', '--file-filter=All files | *']);
     if (result.missing) result = await run('kdialog', folder ? ['--getexistingdirectory', '.'] : ['--getopenfilename', '.', 'Videos (*.mp4 *.mov *.mkv *.webm *.avi *.m4v)']);
   }
   if (result.missing || (result.code !== 0 && result.code !== 1)) return { unsupported: true };

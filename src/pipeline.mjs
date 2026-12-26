@@ -12,8 +12,19 @@ import { ensureModel, transcribe, parseSrt, speechEngine } from './captions.mjs'
 import { TARGETS, limitProblem, postText, staggerTimes } from './targets.mjs';
 import * as youtube from './platforms/youtube.mjs';
 import * as meta from './platforms/meta.mjs';
+import { isOffline } from './platforms/net.mjs';
+import { notify } from './notices.mjs';
 
 const MISSED_AFTER = 6 * 3600 * 1000; // a post this overdue is held for the person instead of sent
+const RETRIES = 5;                    // tries for a post that could not reach the platform at all
+
+/** The channel, Page or Instagram account a post to this platform would land on right now. */
+const accountOf = (platform) => (platform === 'youtube' ? youtube.accountId() : meta.accountId(platform));
+/** Size and date of a file, to tell a new export from the one already in the library. */
+export function fileStamp(file) {
+  try { const st = fs.statSync(file); return `${st.size}:${Math.round(st.mtimeMs)}`; } catch { return null; }
+}
+const titleOf = (project) => project?.meta.title || project?.name || 'A video';
 
 export const VIDEO_EXT = new Set(['.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v']);
 
@@ -26,12 +37,14 @@ export function createProject(source, { autopilot = 'off', copied = false } = {}
   source = path.resolve(source);
   if (!VIDEO_EXT.has(path.extname(source).toLowerCase())) throw new Error('That file type is not a supported video.');
   if (!fs.existsSync(source)) throw new Error(`File not found: ${source}`);
-  const existing = db.projects.find((p) => p.source === source);
+  const stamp = fileStamp(source);
+  // The same file again is the same video. A new export under an old name is a new one.
+  const existing = db.projects.find((p) => p.source === source && (!p.stamp || p.stamp === stamp));
   if (existing) return existing;
   const d = db.settings.defaults;
   const name = path.basename(source, path.extname(source));
   const project = {
-    id: newId(), name, source, copied, autopilot, createdAt: Date.now(),
+    id: newId(), name, source, stamp, copied, autopilot, createdAt: Date.now(),
     status: 'new', error: null, info: null, silences: [], wave: [], clips: [],
     options: { ...d.options }, targets: { ...d.targets },
     meta: { title: name.replace(/[_-]+/g, ' ').trim(), description: d.description, tags: [...d.tags], privacy: d.privacy, overrides: {} },
@@ -46,6 +59,7 @@ export function createProject(source, { autopilot = 'off', copied = false } = {}
 export function deleteProject(id) {
   const project = getProject(id);
   if (!project) return;
+  for (const [key, run] of running) if (key.startsWith(`${id}:`)) run.abort();
   db.projects = db.projects.filter((p) => p.id !== id);
   // Published posts stay in history, and so does one that is mid-upload, so its result is still recorded.
   // Anything not yet started goes with the project.
@@ -78,7 +92,13 @@ async function analyze(project) {
     // Autopilot acts once, when the video first arrives. Analysing it again later never publishes by itself.
     project.autopilot = 'off';
     planOutputs(project);
-    if (publish) createPosts(project, project.schedule ?? {});
+    // "Post when it is ready" is only good for a few hours. If Sixcut was closed in between, posting
+    // now would be at a moment nobody chose, so the video waits for the person instead.
+    const asked = project.schedule?.askedAt ?? project.createdAt;
+    if (publish && Date.now() - asked > MISSED_AFTER) {
+      project.missed = 'Sixcut was closed before this video was ready, so nothing was posted. Press Post when you want it to go out.';
+      notify('A video was not posted', `${titleOf(project)}: Sixcut was closed before it was ready.`);
+    } else if (publish) createPosts(project, project.schedule ?? {});
     delete project.schedule;
   }
 }
@@ -140,6 +160,7 @@ export function planOutputs(project) {
       ])).digest('hex').slice(0, 12);
       const old = project.outputs[key];
       if (!old || old.sig !== sig || old.status === 'error') {
+        running.get(`${project.id}:${key}`)?.abort(); // the file being made is already out of date
         project.outputs[key] = { key, profile: t.profile, clipId: seg.id, sig, status: 'pending', progress: 0, stage: '', file: old?.file };
       }
     }
@@ -177,6 +198,8 @@ export async function setCover(project, { at, picture }) {
   return { cover: project.meta.cover };
 }
 
+const running = new Map(); // "project:output" -> the render in progress, so it can be stopped
+
 export const outputFile = (project, key) => path.join(projectDir(project.id), project.outputs[key]?.file ?? `${key}.mp4`);
 
 // Windows refuses to delete or replace a file that is open, for example one playing in the browser
@@ -202,14 +225,31 @@ async function render(project, out) {
   const keeps = keepsOf(project, seg);
   if (!keeps.length) throw new Error('This stretch is silent from start to end, so trimming silence leaves nothing.');
 
+  const run = new AbortController();
+  running.set(`${project.id}:${out.key}`, run);
+  try {
+    await encode(project, out, { dir, file, keeps, signal: run.signal });
+  } finally {
+    if (running.get(`${project.id}:${out.key}`) === run) running.delete(`${project.id}:${out.key}`);
+  }
+}
+
+async function encode(project, out, { dir, file, keeps, signal }) {
   let srt = null;
+  out.note = null;
   if (wantsCaptions(project, out.clipId)) {
-    out.stage = 'Getting the caption model';
-    await ensureModel(db.settings.whisperModel, (f) => { out.progress = f; });
-    out.stage = 'Writing captions';
-    out.progress = 0;
-    const name = `${out.key}.srt`;
-    if (await transcribe({ src: project.source, dir, keeps, model: db.settings.whisperModel, outName: name })) srt = name;
+    try {
+      out.stage = 'Getting the caption model';
+      await ensureModel(db.settings.whisperModel, (f) => { out.progress = f; });
+      out.stage = 'Writing captions';
+      out.progress = 0;
+      const name = `${out.key}.srt`;
+      if (await transcribe({ src: project.source, dir, keeps, model: db.settings.whisperModel, outName: name })) srt = name;
+    } catch (e) {
+      // A video without captions is still worth posting; a failed render would hold back every post that needs it.
+      out.note = `Made without captions: ${isOffline(e) ? 'the caption model could not be downloaded (no internet)' : e.message}`;
+      console.error(`Captions for ${project.name}: ${e.message}`);
+    }
   }
 
   const maxBytes = Math.min(...Object.values(TARGETS)
@@ -220,7 +260,7 @@ async function render(project, out) {
     out: `part-${file}`,
   });
   out.stage = 'Encoding';
-  await ffmpeg(args, { cwd: dir, onProgress: (t) => { out.progress = Math.min(1, t / duration); } });
+  await ffmpeg(args, { cwd: dir, signal, onProgress: (t) => { out.progress = Math.min(1, t / duration); } });
   fs.renameSync(path.join(dir, `part-${file}`), path.join(dir, file));
   const old = out.file;
   out.file = file;
@@ -228,6 +268,9 @@ async function render(project, out) {
   const info = await probe(path.join(dir, file));
   Object.assign(out, { status: 'done', progress: 1, stage: '', captions: Boolean(srt), duration: info.duration, bytes: info.bytes, renderedAt: Date.now() });
 }
+
+/** What a post gets each time it is put (back) in the queue: when, for which account, and a clean slate of tries. */
+export const requeued = (platform) => ({ queuedAt: Date.now(), account: accountOf(platform), tries: 0, retryAt: 0 });
 
 /**
  * Queue one post per enabled target (and per clip for the short formats).
@@ -256,13 +299,14 @@ export function createPosts(project, { scheduledAt = null, only = null, stagger 
       const again = db.posts.find((p) => p.projectId === project.id && p.target === targetId && p.clipId === seg.id);
       if (again && !only) { skipped.push({ target: targetId, reason: `${t.name}: ${again.status} earlier. Use Retry to send it.` }); continue; }
       if (again) {
-        Object.assign(again, { status: 'queued', scheduledAt: times[t.platform] ?? null, error: null, note: null, progress: 0 });
+        Object.assign(again, { status: 'queued', scheduledAt: times[t.platform] ?? null, error: null, note: null, progress: 0, ...requeued(t.platform) });
         created.push(again);
         continue;
       }
       const post = {
         id: newId(), projectId: project.id, target: targetId, clipId: seg.id, outputKey: `${t.profile}-${seg.id}`,
         status: 'queued', scheduledAt: times[t.platform] ?? null, createdAt: Date.now(), progress: 0, url: null, error: null, note: null,
+        ...requeued(t.platform),
       };
       db.posts.unshift(post);
       created.push(post);
@@ -282,10 +326,15 @@ async function publish(post) {
   // Checked against the clip as it is now and against the file as rendered.
   const problem = fitProblem(project, post.target, segmentOf(project, post.clipId)) || limitProblem(post.target, out);
   if (problem) throw new Error(problem);
+  const t = TARGETS[post.target];
+  // Reconnecting as another channel or Page must not send what was queued for the first one to the second.
+  const account = accountOf(t.platform);
+  if (post.account && account && post.account !== account) {
+    throw new Error(`This was queued for a different ${t.platform === 'youtube' ? 'channel' : 'account'} than the one connected now. Retry to send it to the current one, or clear it.`);
+  }
   post.status = 'uploading';
   post.progress = 0;
-  saveNow();
-  const t = TARGETS[post.target];
+  try { saveNow(); } catch { save(); } // a busy file must not fail the post; it is saved a moment later
   const job = {
     file, text: postText(project, post.target, project.clips.find((c) => c.id === post.clipId)),
     onProgress: (f) => { post.progress = f; },
@@ -296,7 +345,7 @@ async function publish(post) {
     : post.target === 'facebook_reel' ? await meta.uploadFacebookReel(job)
       : t.platform === 'instagram' ? await meta.uploadInstagram(job)
         : await youtube.upload({ ...job, privacy: project.meta.privacy, isShort: post.target === 'youtube_short' });
-  Object.assign(post, { status: 'published', progress: 1, publishedAt: Date.now(), privacy: project.meta.privacy, ...result });
+  Object.assign(post, { status: 'published', progress: 1, publishedAt: Date.now(), privacy: project.meta.privacy, note: null, ...result });
   // An accepted upload is not proof of a live post, so the platform is asked afterwards.
   if (post.remoteId) recheck(post);
 }
@@ -320,8 +369,10 @@ async function confirm(post) {
   }
   if (result.state === 'problem') {
     Object.assign(post, { status: 'failed', error: result.text, check: { ...c, done: true, state: 'problem', text: result.text } });
+    notify(`${TARGETS[post.target].name} has a problem`, result.text);
   } else if (result.state === 'live') {
     post.check = { ...c, done: true, state: 'live', text: result.text, confirmedAt: Date.now() };
+    notify(`Live on ${TARGETS[post.target].name.replace(/ (video|Short|Reel)$/, (x) => x.toLowerCase() === ' video' ? '' : x + 's')}`, titleOf(getProject(post.projectId)));
   } else if (c.tries >= 20) {
     post.check = { ...c, done: true, state: 'unknown', text: result.unknown ?? 'Still processing after ten minutes. Open the link to check' };
   } else {
@@ -338,6 +389,18 @@ function nextCheck() {
 // --- the workers ---
 
 function nextCpuJob() {
+  const renderJob = (project, out) => () => render(project, out).catch((e) => {
+    if (project.outputs[out.key] !== out) return; // replaced by an edit while it was being made
+    out.status = 'error';
+    out.error = e.name === 'AbortError' ? 'Stopped' : e.message;
+  });
+  // A post that is waiting comes first, soonest first. Reading a whole folder of old videos must not hold it up.
+  const waiting = db.posts.filter((p) => p.status === 'queued').sort((a, b) => (a.scheduledAt ?? 0) - (b.scheduledAt ?? 0));
+  for (const post of waiting) {
+    const project = getProject(post.projectId);
+    const out = project?.status === 'ready' && project.outputs[post.outputKey];
+    if (out && out.status === 'pending') return renderJob(project, out);
+  }
   const fresh = db.projects.find((p) => p.status === 'new');
   if (fresh) {
     return () => analyze(fresh).catch((e) => { fresh.status = 'error'; fresh.error = e.message; });
@@ -345,7 +408,7 @@ function nextCpuJob() {
   for (const project of db.projects) {
     if (project.status !== 'ready') continue;
     const out = Object.values(project.outputs).find((o) => o.status === 'pending');
-    if (out) return () => render(project, out).catch((e) => { out.status = 'error'; out.error = e.message; });
+    if (out) return renderJob(project, out);
   }
   return null;
 }
@@ -354,10 +417,15 @@ function nextUpload() {
   const now = Date.now();
   // Oldest first, so posts go out in the order they were queued.
   for (const post of [...db.posts].reverse()) {
-    if (post.status !== 'queued' || (post.scheduledAt && post.scheduledAt > now)) continue;
+    if (post.status !== 'queued' || (post.scheduledAt && post.scheduledAt > now) || post.retryAt > now) continue;
     const project = getProject(post.projectId);
     const out = project?.outputs[post.outputKey];
-    const fail = (msg) => () => { post.status = 'failed'; post.error = msg; };
+    const fail = (msg) => () => { post.status = 'failed'; post.error = msg; notify(`${TARGETS[post.target].name} did not go out`, msg); };
+    // "Post now" that could not happen for hours (the computer slept, the render took all night) is
+    // held, the same as a scheduled post that missed its time.
+    if (!post.scheduledAt && now - (post.queuedAt ?? post.createdAt) > MISSED_AFTER) {
+      return fail('This was asked for hours ago and could not go out then. Retry to post it now.');
+    }
     if (!out || !segmentOf(project, post.clipId)) return fail('The video or clip for this post was deleted.');
     if (out.status === 'error') return fail(`Rendering failed: ${out.error}`);
     if (out.status !== 'done') continue;
@@ -367,9 +435,17 @@ function nextUpload() {
       return fail('Sixcut was not running at the scheduled time, so this was not published. Retry to publish it now.');
     }
     return () => publish(post).catch((e) => {
+      const offline = isOffline(e);
+      // Nothing was sent and the platform was never reached: wait and try again, a few times, before giving up.
+      if (offline && post.progress === 0 && (post.tries = (post.tries ?? 0) + 1) <= RETRIES) {
+        Object.assign(post, { status: 'queued', retryAt: Date.now() + Math.min(60_000 * 2 ** (post.tries - 1), 15 * 60_000), note: 'No internet connection. Sixcut will try again shortly.' });
+        return;
+      }
       post.status = 'failed';
       // Once the whole file has been sent the platform may have it, so a blind retry could post twice.
-      post.error = e.message + (post.progress >= 1 ? ' The file had already been sent, so check the platform before you retry.' : '');
+      post.error = (offline ? 'Sixcut could not reach the platform. Check the internet connection, then retry.' : e.message)
+        + (post.progress >= 1 ? ' The file had already been sent, so check the platform before you retry.' : '');
+      notify(`${TARGETS[post.target].name} did not go out`, post.error);
     });
   }
   return null;
@@ -388,6 +464,9 @@ async function work(lane, next) {
   }
 }
 
+/** True while this video is being read or one of its files is being made. */
+export const working = (id) => [...running.keys()].some((key) => key.startsWith(`${id}:`)) || getProject(id)?.status === 'analyzing';
+
 export function kick() {
   work('cpu', nextCpuJob);
   work('upload', nextUpload);
@@ -405,7 +484,7 @@ export function start() {
       // Not retried automatically: the platform may have received it, and a blind retry could post twice.
       post.status = 'failed';
       post.error = 'Sixcut was closed during this upload. Check the platform, then retry if it is not there.';
-    } else if (post.status === 'queued' && !post.scheduledAt && Date.now() - post.createdAt > MISSED_AFTER) {
+    } else if (post.status === 'queued' && !post.scheduledAt && Date.now() - (post.queuedAt ?? post.createdAt) > MISSED_AFTER) {
       // Asked for "now" long ago and never sent: hold it rather than post at a moment nobody chose.
       post.status = 'failed';
       post.error = 'Sixcut was closed before this went out. Retry to post it now.';

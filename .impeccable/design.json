@@ -1,0 +1,608 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-26T07:12:30.414Z",
+  "title": "Design System: Sixcut",
+  "seededFrom": "seed:bc8bdd46ae184c87",
+  "extensions": {
+    "colorMeta": {
+      "sign-yellow": {
+        "role": "primary",
+        "displayName": "Sign Yellow",
+        "canonical": "#f5b514",
+        "tonalRamp": [
+          "oklch(15% 0.056 85)",
+          "oklch(27% 0.096 85)",
+          "oklch(39% 0.136 85)",
+          "oklch(51% 0.160 85)",
+          "oklch(63% 0.160 85)",
+          "oklch(75% 0.128 85)",
+          "oklch(86% 0.080 85)",
+          "oklch(95% 0.040 85)"
+        ]
+      },
+      "band-ink": {
+        "role": "primary",
+        "displayName": "Band Ink",
+        "canonical": "#111214",
+        "tonalRamp": [
+          "oklch(15% 0.001 265)",
+          "oklch(27% 0.002 265)",
+          "oklch(39% 0.003 265)",
+          "oklch(51% 0.004 265)",
+          "oklch(63% 0.004 265)",
+          "oklch(75% 0.003 265)",
+          "oklch(86% 0.002 265)",
+          "oklch(95% 0.001 265)"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Ground",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(27% 0.000 0)",
+          "oklch(39% 0.000 0)",
+          "oklch(51% 0.000 0)",
+          "oklch(63% 0.000 0)",
+          "oklch(75% 0.000 0)",
+          "oklch(86% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel",
+        "canonical": "#f4f3ef",
+        "tonalRamp": [
+          "oklch(15% 0.002 95)",
+          "oklch(27% 0.004 95)",
+          "oklch(39% 0.005 95)",
+          "oklch(51% 0.006 95)",
+          "oklch(63% 0.006 95)",
+          "oklch(75% 0.005 95)",
+          "oklch(86% 0.003 95)",
+          "oklch(95% 0.002 95)"
+        ]
+      },
+      "deep": {
+        "role": "neutral",
+        "displayName": "Deep",
+        "canonical": "#e7e5df",
+        "tonalRamp": [
+          "oklch(15% 0.003 95)",
+          "oklch(27% 0.005 95)",
+          "oklch(39% 0.007 95)",
+          "oklch(51% 0.008 95)",
+          "oklch(63% 0.008 95)",
+          "oklch(75% 0.006 95)",
+          "oklch(86% 0.004 95)",
+          "oklch(95% 0.002 95)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#111214",
+        "tonalRamp": [
+          "oklch(15% 0.001 265)",
+          "oklch(27% 0.002 265)",
+          "oklch(39% 0.003 265)",
+          "oklch(51% 0.004 265)",
+          "oklch(63% 0.004 265)",
+          "oklch(75% 0.003 265)",
+          "oklch(86% 0.002 265)",
+          "oklch(95% 0.001 265)"
+        ]
+      },
+      "text-secondary": {
+        "role": "neutral",
+        "displayName": "Text Secondary",
+        "canonical": "#45464b",
+        "tonalRamp": [
+          "oklch(15% 0.002 265)",
+          "oklch(27% 0.004 265)",
+          "oklch(39% 0.005 265)",
+          "oklch(51% 0.006 265)",
+          "oklch(63% 0.006 265)",
+          "oklch(75% 0.005 265)",
+          "oklch(86% 0.003 265)",
+          "oklch(95% 0.002 265)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "#696a6f",
+        "tonalRamp": [
+          "oklch(15% 0.002 265)",
+          "oklch(27% 0.004 265)",
+          "oklch(39% 0.005 265)",
+          "oklch(51% 0.006 265)",
+          "oklch(63% 0.006 265)",
+          "oklch(75% 0.005 265)",
+          "oklch(86% 0.003 265)",
+          "oklch(95% 0.002 265)"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "rgba(17, 18, 20, 0.16)",
+        "tonalRamp": [
+          "oklch(15% 0.001 265)",
+          "oklch(27% 0.002 265)",
+          "oklch(39% 0.003 265)",
+          "oklch(51% 0.004 265)",
+          "oklch(63% 0.004 265)",
+          "oklch(75% 0.003 265)",
+          "oklch(86% 0.002 265)",
+          "oklch(95% 0.001 265)"
+        ]
+      },
+      "confirmed-green": {
+        "role": "tertiary",
+        "displayName": "Confirmed Green",
+        "canonical": "#1a7a43",
+        "tonalRamp": [
+          "oklch(15% 0.042 152)",
+          "oklch(27% 0.072 152)",
+          "oklch(39% 0.102 152)",
+          "oklch(51% 0.120 152)",
+          "oklch(63% 0.120 152)",
+          "oklch(75% 0.096 152)",
+          "oklch(86% 0.060 152)",
+          "oklch(95% 0.030 152)"
+        ]
+      },
+      "failure-red": {
+        "role": "tertiary",
+        "displayName": "Failure Red",
+        "canonical": "#c0311c",
+        "tonalRamp": [
+          "oklch(15% 0.059 31)",
+          "oklch(27% 0.102 31)",
+          "oklch(39% 0.145 31)",
+          "oklch(51% 0.170 31)",
+          "oklch(63% 0.170 31)",
+          "oklch(75% 0.136 31)",
+          "oklch(86% 0.085 31)",
+          "oklch(95% 0.043 31)"
+        ]
+      },
+      "ground-dark": {
+        "role": "neutral",
+        "displayName": "Ground (dark)",
+        "canonical": "#131416",
+        "theme": "dark",
+        "pairs": "ground",
+        "tonalRamp": [
+          "oklch(15% 0.001 265)",
+          "oklch(27% 0.002 265)",
+          "oklch(39% 0.003 265)",
+          "oklch(51% 0.004 265)",
+          "oklch(63% 0.004 265)",
+          "oklch(75% 0.003 265)",
+          "oklch(86% 0.002 265)",
+          "oklch(95% 0.001 265)"
+        ]
+      },
+      "panel-dark": {
+        "role": "neutral",
+        "displayName": "Panel (dark)",
+        "canonical": "#1c1d20",
+        "theme": "dark",
+        "pairs": "panel",
+        "tonalRamp": [
+          "oklch(15% 0.002 265)",
+          "oklch(27% 0.003 265)",
+          "oklch(39% 0.004 265)",
+          "oklch(51% 0.005 265)",
+          "oklch(63% 0.005 265)",
+          "oklch(75% 0.004 265)",
+          "oklch(86% 0.003 265)",
+          "oklch(95% 0.001 265)"
+        ]
+      },
+      "deep-dark": {
+        "role": "neutral",
+        "displayName": "Deep (dark)",
+        "canonical": "#26272b",
+        "theme": "dark",
+        "pairs": "deep",
+        "tonalRamp": [
+          "oklch(15% 0.002 265)",
+          "oklch(27% 0.004 265)",
+          "oklch(39% 0.005 265)",
+          "oklch(51% 0.006 265)",
+          "oklch(63% 0.006 265)",
+          "oklch(75% 0.005 265)",
+          "oklch(86% 0.003 265)",
+          "oklch(95% 0.002 265)"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Ink (dark)",
+        "canonical": "#f4f3ef",
+        "theme": "dark",
+        "pairs": "ink",
+        "tonalRamp": [
+          "oklch(15% 0.002 95)",
+          "oklch(27% 0.004 95)",
+          "oklch(39% 0.005 95)",
+          "oklch(51% 0.006 95)",
+          "oklch(63% 0.006 95)",
+          "oklch(75% 0.005 95)",
+          "oklch(86% 0.003 95)",
+          "oklch(95% 0.002 95)"
+        ]
+      },
+      "text-secondary-dark": {
+        "role": "neutral",
+        "displayName": "Text Secondary (dark)",
+        "canonical": "#c3c4c8",
+        "theme": "dark",
+        "pairs": "text-secondary",
+        "tonalRamp": [
+          "oklch(15% 0.002 265)",
+          "oklch(27% 0.003 265)",
+          "oklch(39% 0.004 265)",
+          "oklch(51% 0.005 265)",
+          "oklch(63% 0.005 265)",
+          "oklch(75% 0.004 265)",
+          "oklch(86% 0.003 265)",
+          "oklch(95% 0.001 265)"
+        ]
+      },
+      "muted-dark": {
+        "role": "neutral",
+        "displayName": "Muted (dark)",
+        "canonical": "#9c9da2",
+        "theme": "dark",
+        "pairs": "muted",
+        "tonalRamp": [
+          "oklch(15% 0.002 265)",
+          "oklch(27% 0.004 265)",
+          "oklch(39% 0.005 265)",
+          "oklch(51% 0.006 265)",
+          "oklch(63% 0.006 265)",
+          "oklch(75% 0.005 265)",
+          "oklch(86% 0.003 265)",
+          "oklch(95% 0.002 265)"
+        ]
+      },
+      "rule-dark": {
+        "role": "neutral",
+        "displayName": "Rule (dark)",
+        "canonical": "#74757b",
+        "theme": "dark",
+        "pairs": "ink",
+        "tonalRamp": [
+          "oklch(15% 0.002 265)",
+          "oklch(27% 0.004 265)",
+          "oklch(39% 0.006 265)",
+          "oklch(51% 0.007 265)",
+          "oklch(63% 0.007 265)",
+          "oklch(75% 0.006 265)",
+          "oklch(86% 0.004 265)",
+          "oklch(95% 0.002 265)"
+        ]
+      },
+      "hairline-dark": {
+        "role": "neutral",
+        "displayName": "Hairline (dark)",
+        "canonical": "rgba(244, 243, 239, 0.16)",
+        "theme": "dark",
+        "pairs": "hairline",
+        "tonalRamp": [
+          "oklch(15% 0.002 95)",
+          "oklch(27% 0.004 95)",
+          "oklch(39% 0.005 95)",
+          "oklch(51% 0.006 95)",
+          "oklch(63% 0.006 95)",
+          "oklch(75% 0.005 95)",
+          "oklch(86% 0.003 95)",
+          "oklch(95% 0.002 95)"
+        ]
+      },
+      "confirmed-green-dark": {
+        "role": "tertiary",
+        "displayName": "Confirmed Green (dark)",
+        "canonical": "#54c486",
+        "theme": "dark",
+        "pairs": "confirmed-green",
+        "tonalRamp": [
+          "oklch(15% 0.045 155)",
+          "oklch(27% 0.078 155)",
+          "oklch(39% 0.111 155)",
+          "oklch(51% 0.130 155)",
+          "oklch(63% 0.130 155)",
+          "oklch(75% 0.104 155)",
+          "oklch(86% 0.065 155)",
+          "oklch(95% 0.033 155)"
+        ]
+      },
+      "failure-red-dark": {
+        "role": "tertiary",
+        "displayName": "Failure Red (dark)",
+        "canonical": "#ff8068",
+        "theme": "dark",
+        "pairs": "failure-red",
+        "tonalRamp": [
+          "oklch(15% 0.056 30)",
+          "oklch(27% 0.096 30)",
+          "oklch(39% 0.136 30)",
+          "oklch(51% 0.160 30)",
+          "oklch(63% 0.160 30)",
+          "oklch(75% 0.128 30)",
+          "oklch(86% 0.080 30)",
+          "oklch(95% 0.040 30)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The welcome screen's one sentence. Nowhere else."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The name of the screen."
+      },
+      "section": {
+        "displayName": "Section",
+        "purpose": "The heading of the second column and the live count."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings, destination names, the one action's label."
+      },
+      "subtitle": {
+        "displayName": "Subtitle",
+        "purpose": "Tile names, step titles, small headings."
+      },
+      "nav": {
+        "displayName": "Nav",
+        "purpose": "Tabs on the top band."
+      },
+      "lede": {
+        "displayName": "Lede",
+        "purpose": "One sentence under a screen name, in the secondary colour."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Text and fields; buttons use the same size at 600."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field labels, status words, the small line on the action band."
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Hints, footer, table heads, the second line of a tile."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Paths, keys and hosts the person may copy."
+      }
+    },
+    "shadows": [
+      {
+        "name": "inner-rule",
+        "value": "inset 0 0 0 2px var(--rule)",
+        "purpose": "A 2px outline drawn inside a square or the disabled action. A rule, not elevation."
+      },
+      {
+        "name": "spoken-word",
+        "value": "0 2px 0 var(--text)",
+        "purpose": "Underline under the word being spoken in the transcript."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Every hover, press and entrance."
+      },
+      {
+        "name": "hover",
+        "value": "150ms",
+        "purpose": "Colour and background changes on controls."
+      },
+      {
+        "name": "rise",
+        "value": "180ms, translateY(8px) and fade in",
+        "purpose": "Dialogs and toasts."
+      },
+      {
+        "name": "stamp",
+        "value": "420ms, scale(1.9) and fade in",
+        "purpose": "The tick landing on a tile that has just been confirmed live."
+      },
+      {
+        "name": "travel",
+        "value": "700ms after 200ms, translateX(-16px) and fade in",
+        "purpose": "The arrow on the welcome screen's Sixcut route."
+      },
+      {
+        "name": "progress",
+        "value": "400ms to 500ms linear, scaleX",
+        "purpose": "Progress bars and the fill along a tile."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0.01ms",
+        "purpose": "All animation and transition durations under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow-row",
+        "value": "1180px"
+      },
+      {
+        "name": "stacked",
+        "value": "900px"
+      }
+    ],
+    "focusRing": {
+      "value": "3px solid var(--text), offset 2px",
+      "onBand": "3px solid var(--band-ink), offset 2px"
+    },
+    "scrim": "rgba(17, 18, 20, 0.6)",
+    "themes": {
+      "light": ":root",
+      "dark": ":root[data-theme=\"dark\"]",
+      "constantAcrossThemes": [
+        "sign-yellow",
+        "band-ink"
+      ]
+    }
+  },
+  "components": [
+    {
+      "name": "Sign band (top)",
+      "kind": "nav",
+      "refersTo": "band-top",
+      "description": "The yellow band on every screen: mark, name, five tabs. The current tab is reversed.",
+      "html": "<header class=\"ds-band\"><a class=\"ds-brand\" href=\"#\"><span class=\"ds-band-sq\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M15.4 5.6 8.6 18.4\"/></svg></span>Sixcut</a><nav class=\"ds-nav\"><a class=\"ds-tab\" href=\"#\" aria-current=\"page\">Post</a><a class=\"ds-tab\" href=\"#\">Schedule <span class=\"ds-tab-badge\">4</span></a><a class=\"ds-tab\" href=\"#\">Queue</a><a class=\"ds-tab\" href=\"#\">Accounts</a><a class=\"ds-tab\" href=\"#\">Settings</a></nav></header>",
+      "css": ".ds-band { font-family: var(--sans, \"Source Sans 3\", system-ui, \"Segoe UI\", sans-serif); display: flex; align-items: center; gap: 8px; height: 64px; padding: 0 32px; background: var(--band, #f5b514); color: var(--band-ink, #111214); } .ds-brand { display: flex; align-items: center; gap: 12px; margin-right: 24px; font-weight: 900; font-size: 26px; line-height: 1; letter-spacing: -0.01em; color: inherit; text-decoration: none; } .ds-band-sq { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; background: var(--band-ink, #111214); } .ds-band-sq svg { width: 26px; height: 26px; fill: none; stroke: var(--band, #f5b514); stroke-width: 3.2; stroke-linecap: round; } .ds-nav { display: flex; gap: 2px; } .ds-tab { height: 40px; padding: 0 14px; display: flex; align-items: center; gap: 8px; border-radius: 6px; font-weight: 600; font-size: 18px; line-height: 1; color: inherit; text-decoration: none; white-space: nowrap; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-tab:hover { background: rgba(17, 18, 20, 0.1); } .ds-tab[aria-current=\"page\"] { background: var(--band-ink, #111214); color: var(--band, #f5b514); } .ds-tab-badge { min-width: 22px; height: 22px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; background: var(--band-ink, #111214); color: var(--band, #f5b514); font-weight: 700; font-size: 14px; } .ds-tab:focus-visible { outline: 3px solid var(--band-ink, #111214); outline-offset: 2px; } .ds-brand:focus-visible { outline: 3px solid var(--band-ink, #111214); outline-offset: 2px; }"
+    },
+    {
+      "name": "Action band",
+      "kind": "custom",
+      "refersTo": "band-action",
+      "description": "The lower band: a statement, one line under it, and the one action of the screen.",
+      "html": "<div class=\"ds-act\"><div class=\"ds-count\">6 places<small>Each link shows here once the platform confirms the post is live.</small></div><button class=\"ds-go\"><span>Post now</span><span class=\"ds-go-box\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg></span></button></div>",
+      "css": ".ds-act { font-family: var(--sans, \"Source Sans 3\", system-ui, \"Segoe UI\", sans-serif); display: flex; align-items: center; gap: 20px; min-height: 96px; padding: 16px 32px; background: var(--band, #f5b514); color: var(--band-ink, #111214); } .ds-count { font-weight: 900; font-size: 28px; line-height: 30px; letter-spacing: -0.012em; } .ds-count small { display: block; font-weight: 600; font-size: 15px; line-height: 20px; letter-spacing: 0; } .ds-go { font-family: var(--sans, \"Source Sans 3\", system-ui, \"Segoe UI\", sans-serif); margin-left: auto; height: 60px; padding: 0 8px 0 24px; display: inline-flex; align-items: center; gap: 16px; border: 0; border-radius: 8px; background: var(--band-ink, #111214); color: #fff; font-weight: 900; font-size: 24px; line-height: 1; letter-spacing: -0.01em; white-space: nowrap; cursor: pointer; transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-go-box { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 2.5px solid var(--band, #f5b514); border-radius: 6px; color: var(--band, #f5b514); transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-go-box svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; } .ds-go:hover .ds-go-box { background: var(--band, #f5b514); color: var(--band-ink, #111214); } .ds-go:active { transform: translateY(1px); } .ds-go:focus-visible { outline: 3px solid var(--band-ink, #111214); outline-offset: 2px; }"
+    },
+    {
+      "name": "Destination row",
+      "kind": "custom",
+      "refersTo": "tile",
+      "description": "One platform as a destination: pictogram square, name with status, arrow, format tiles (chosen and not chosen).",
+      "html": "<div class=\"ds-gate\"><span class=\"ds-sq-lg\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 7l8 5-8 5z\" fill=\"currentColor\"/></svg></span><div class=\"ds-gate-name\"><strong>YouTube</strong><span class=\"ds-status-good\">Connected</span></div><span class=\"ds-arrow\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg></span><div class=\"ds-tiles\"><label class=\"ds-tile\"><input type=\"checkbox\" checked><b>Video</b><span>16:9, 1:36</span><i class=\"ds-tickbox\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg></i></label><label class=\"ds-tile\"><input type=\"checkbox\"><b>Shorts</b><span>9:16, 3 clips</span><i class=\"ds-tickbox\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg></i></label></div></div>",
+      "css": ".ds-gate { font-family: var(--sans, \"Source Sans 3\", system-ui, \"Segoe UI\", sans-serif); display: grid; grid-template-columns: 56px minmax(120px, 0.8fr) 32px minmax(0, 2fr); align-items: center; gap: 16px; padding: 16px 0; border-top: 2px solid var(--rule, #111214); border-bottom: 2px solid var(--rule, #111214); color: var(--text, #111214); } .ds-sq-lg { width: 56px; height: 56px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; background: var(--ink, #111214); color: var(--on-ink, #fff); } .ds-sq-lg svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2.2; } .ds-gate-name strong { display: block; font-weight: 900; font-size: 24px; line-height: 28px; letter-spacing: -0.012em; } .ds-status-good { display: inline-flex; align-items: baseline; gap: 8px; font-weight: 600; font-size: 14px; line-height: 18px; color: var(--good, #1a7a43); } .ds-status-good::before { content: \"\"; width: 10px; height: 10px; border-radius: 2px; background: var(--good, #1a7a43); } .ds-arrow svg { display: block; width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2.6; } .ds-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .ds-tile { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 28px; align-items: center; column-gap: 8px; min-height: 60px; padding: 8px 12px; border: 2px solid var(--rule, #111214); border-radius: 6px; background: var(--bg, #fff); cursor: pointer; transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-tile input { position: absolute; opacity: 0; pointer-events: none; } .ds-tile b { font-weight: 700; font-size: 18px; line-height: 22px; } .ds-tile span { grid-column: 1; font-size: 14px; line-height: 18px; color: var(--text2, #45464b); } .ds-tickbox { grid-row: 1 / 3; grid-column: 2; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border-radius: 4px; border: 2px solid var(--muted, #696a6f); color: transparent; } .ds-tickbox svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 3.2; } .ds-tile:has(input:checked) .ds-tickbox { background: var(--ink, #111214); border-color: var(--ink, #111214); color: var(--band, #f5b514); } .ds-tile:has(input:not(:checked)) { border-style: dashed; border-color: var(--muted, #696a6f); background: transparent; } .ds-tile:has(input:not(:checked)) b { color: var(--muted, #696a6f); } .ds-tile:hover { background: var(--panel, #f4f3ef); } .ds-tile:active { border-color: var(--ink, #111214); } .ds-tile:has(input:focus-visible) { outline: 3px solid var(--text, #111214); outline-offset: 2px; }"
+    },
+    {
+      "name": "Sign square",
+      "kind": "custom",
+      "refersTo": "sign-square",
+      "description": "The pictogram square in its sizes, and the step states: done, next, not yet.",
+      "html": "<div class=\"ds-sqs\"><span class=\"ds-sq ds-sq-56\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 7l8 5-8 5z\" fill=\"currentColor\"/></svg></span><span class=\"ds-sq\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 7l8 5-8 5z\" fill=\"currentColor\"/></svg></span><span class=\"ds-sq ds-sq-32\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 7l8 5-8 5z\" fill=\"currentColor\"/></svg></span><span class=\"ds-sq ds-sq-32 ds-sq-done\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg></span><span class=\"ds-sq ds-sq-32 ds-sq-next\">2</span><span class=\"ds-sq ds-sq-32 ds-sq-todo\">3</span></div>",
+      "css": ".ds-sqs { font-family: var(--sans, \"Source Sans 3\", system-ui, \"Segoe UI\", sans-serif); display: flex; align-items: center; gap: 12px; } .ds-sq { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; background: var(--ink, #111214); color: var(--on-ink, #fff); font-weight: 900; font-size: 20px; line-height: 1; } .ds-sq svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2.2; } .ds-sq-56 { width: 56px; height: 56px; } .ds-sq-56 svg { width: 32px; height: 32px; } .ds-sq-32 { width: 32px; height: 32px; font-size: 15px; } .ds-sq-32 svg { width: 20px; height: 20px; } .ds-sq-done { background: var(--good, #1a7a43); color: var(--bg, #fff); } .ds-sq-next { background: var(--band, #f5b514); color: var(--band-ink, #111214); box-shadow: inset 0 0 0 2px var(--band-ink, #111214); } .ds-sq-todo { background: transparent; color: var(--muted, #696a6f); box-shadow: inset 0 0 0 2px var(--muted, #696a6f); }"
+    },
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "The default outlined button. Reverses to ink on hover.",
+      "html": "<button class=\"ds-btn\">Open video</button>",
+      "css": ".ds-btn { font-family: var(--sans, \"Source Sans 3\", system-ui, \"Segoe UI\", sans-serif); height: 40px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 2px solid var(--rule, #111214); border-radius: 6px; background: var(--bg, #fff); color: var(--text, #111214); font-weight: 600; font-size: 16px; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), color 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn:hover { background: var(--ink, #111214); color: var(--on-ink, #fff); border-color: var(--ink, #111214); } .ds-btn:active { transform: translateY(1px); } .ds-btn:disabled { border-style: dashed; border-color: var(--muted, #696a6f); color: var(--muted, #696a6f); background: transparent; cursor: default; transform: none; } .ds-btn:focus-visible { outline: 3px solid var(--text, #111214); outline-offset: 2px; }"
+    },
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Filled ink, for the main action inside a page (never on the band).",
+      "html": "<button class=\"ds-btn-primary\">Connect an account</button>",
+      "css": ".ds-btn-primary { font-family: var(--sans, \"Source Sans 3\", system-ui, \"Segoe UI\", sans-serif); height: 40px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 2px solid var(--ink, #111214); border-radius: 6px; background: var(--ink, #111214); color: var(--on-ink, #fff); font-weight: 600; font-size: 16px; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-primary:hover { background: var(--bg, #fff); color: var(--text, #111214); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: 3px solid var(--text, #111214); outline-offset: 2px; }"
+    },
+    {
+      "name": "Quiet button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Underlined text with no border, for actions of lower rank in a row.",
+      "html": "<button class=\"ds-btn-quiet\">Cancel</button>",
+      "css": ".ds-btn-quiet { font-family: var(--sans, \"Source Sans 3\", system-ui, \"Segoe UI\", sans-serif); height: 40px; padding: 0 8px; border: 2px solid transparent; border-radius: 6px; background: none; color: var(--text, #111214); font-weight: 600; font-size: 16px; line-height: 1; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; cursor: pointer; } .ds-btn-quiet:hover { text-decoration-thickness: 2.5px; } .ds-btn-quiet:active { transform: translateY(1px); } .ds-btn-quiet:focus-visible { outline: 3px solid var(--text, #111214); outline-offset: 2px; }"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "A labelled text field with a 2px rule border.",
+      "html": "<label class=\"ds-field\"><span>Tags, separated by commas</span><input class=\"ds-input\" type=\"text\" placeholder=\"travel, vlog, lisbon\"></label>",
+      "css": ".ds-field { font-family: var(--sans, \"Source Sans 3\", system-ui, \"Segoe UI\", sans-serif); display: block; color: var(--text, #111214); } .ds-field > span { display: block; font-weight: 600; font-size: 15px; line-height: 20px; margin-bottom: 4px; } .ds-input { font-family: var(--sans, \"Source Sans 3\", system-ui, \"Segoe UI\", sans-serif); width: 100%; box-sizing: border-box; height: 44px; padding: 0 12px; border: 2px solid var(--rule, #111214); border-radius: 6px; background: var(--field, #fff); color: var(--text, #111214); font-size: 16px; line-height: 24px; } .ds-input::placeholder { color: var(--muted, #696a6f); } .ds-input:hover { border-color: var(--rule, #111214); } .ds-input:focus-visible { outline: 3px solid var(--text, #111214); outline-offset: 2px; }"
+    },
+    {
+      "name": "Segmented choice",
+      "kind": "custom",
+      "refersTo": "segmented",
+      "description": "Two or three exclusive choices; the pressed one is filled.",
+      "html": "<div class=\"ds-seg\" role=\"group\" aria-label=\"When to post\"><button aria-pressed=\"true\">Now</button><button aria-pressed=\"false\">Later</button></div>",
+      "css": ".ds-seg { display: inline-flex; border: 2px solid var(--rule, #111214); border-radius: 6px; overflow: hidden; } .ds-seg button { font-family: var(--sans, \"Source Sans 3\", system-ui, \"Segoe UI\", sans-serif); height: 44px; padding: 0 20px; border: 0; background: none; color: var(--text, #111214); font-weight: 700; font-size: 18px; line-height: 1; cursor: pointer; } .ds-seg button:hover { text-decoration: underline; } .ds-seg button[aria-pressed=\"true\"] { background: var(--ink, #111214); color: var(--on-ink, #fff); } .ds-seg button:focus-visible { outline: 3px solid var(--text, #111214); outline-offset: -5px; }"
+    },
+    {
+      "name": "Status",
+      "kind": "chip",
+      "refersTo": "tile",
+      "description": "A small square and the words that say the state: neutral, confirmed, failed, in progress.",
+      "html": "<div class=\"ds-statuses\"><span class=\"ds-status\">Scheduled</span><span class=\"ds-status ds-good\">Confirmed live</span><span class=\"ds-status ds-bad\">Failed</span><span class=\"ds-status ds-busy\">Uploading 40%</span></div>",
+      "css": ".ds-statuses { font-family: var(--sans, \"Source Sans 3\", system-ui, \"Segoe UI\", sans-serif); display: flex; gap: 20px; flex-wrap: wrap; color: var(--text, #111214); } .ds-status { display: inline-flex; align-items: baseline; gap: 8px; font-weight: 600; font-size: 15px; line-height: 20px; } .ds-status::before { content: \"\"; width: 10px; height: 10px; flex: none; border-radius: 2px; background: var(--muted, #696a6f); } .ds-good { color: var(--good, #1a7a43); } .ds-good::before { background: var(--good, #1a7a43); } .ds-bad { color: var(--bad, #c0311c); } .ds-bad::before { background: var(--bad, #c0311c); } .ds-busy::before { background: transparent; box-shadow: inset 0 0 0 2px var(--text, #111214); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Sign to the Gate",
+    "overview": "Sixcut is drawn as international airport wayfinding (catalog world `wayfinding-cartography-signage-terminal-yellow-wayfinding`, seed reference `seed:bc8bdd46ae184c87`). The person chose it from a three-card hand, and it replaced an earlier amber-and-off-white card look. A sign in a terminal does two things: it says where you are, and it says where to go next. The app does the same with two yellow bands. The top band is on every screen and names the five parts of the app. The lower band appears on screens that have a next step, and holds that step as one black button with a boxed arrow.\n\nEverything between the bands is black type and 2px black rules on white, with one warm grey panel for the second column. Each platform is a destination: a black square with a white pictogram, its name in heavy type, an arrow, and the tiles for the formats that go there. The same row is used to choose places, to watch them go live, and to connect an account. Nothing floats, nothing glows, and no platform's own colour appears.\n\nThe system rejects the white-card scheduler on a grey page and the neon dark \"pro video\" tool. Dark mode is the same sign at night: the bands stay yellow with black type, and only the ground, panel, type and rules change.",
+    "keyCharacteristics": [
+      "Two sign-yellow bands: where you are (top), what happens next (bottom).",
+      "Destination rows: pictogram square, name, arrow, tiles.",
+      "2px rules divide the screen; sections are a rule and a heading.",
+      "One typeface, Source Sans 3, with weight 900 for anything a sign would say.",
+      "Flat: no drop shadows, no gradients, 6px corners.",
+      "Green and red carry state only; yellow carries place and choice only."
+    ],
+    "rules": [
+      {
+        "name": "The Two Bands Rule",
+        "body": "Yellow as a surface exists only as the top band and the lower action band. No card, panel, button or alert is filled yellow.",
+        "section": "colors"
+      },
+      {
+        "name": "The Chosen Mark Rule",
+        "body": "Away from the bands, yellow is a small mark that means \"this one\" or \"this far\". If it does not answer which or how far, it is not yellow.",
+        "section": "colors"
+      },
+      {
+        "name": "The Reported State Rule",
+        "body": "Green and red are never decoration and never brand. Each one always sits next to words that say what happened.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Square Rule",
+        "body": "Platforms are told apart by pictogram and name on the same black square, never by the platform's own colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The Sign Weight Rule",
+        "body": "Anything that names a place or a step is weight 900. Anything a person reads or types is 400. Labels and controls sit at 600 to 700. There is no light or italic text.",
+        "section": "typography"
+      },
+      {
+        "name": "The Rule Not Shadow Rule",
+        "body": "If two areas need separating, draw a 2px rule or change to the panel tone. Never lift one with a shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep the top band on every screen and put a screen's next step on the lower band, as one statement and one black action with its boxed arrow.",
+      "Do show any platform as the destination row: square, name, arrow, tiles.",
+      "Do divide with 2px rules in the rule colour and 1px hairlines inside a section.",
+      "Do set anything that names a place or step in weight 900, sentence case.",
+      "Do pair every green or red mark with words that say what the platform reported.",
+      "Do use a dashed 2px muted border for \"not chosen\", \"not available\" and \"drop here\".",
+      "Do keep band type, rules and controls in band-ink (#111214) in both themes.",
+      "Do keep 6px corners on controls and squares, 4px on marks under 32px."
+    ],
+    "donts": [
+      "Don't fill anything but the two bands with yellow as a surface.",
+      "Don't use a platform's own colour; the pictogram and the name tell them apart.",
+      "Don't add drop shadows, gradients, glows or cards floating on a grey page. The one exception is the phone preview, which imitates a platform's own screen.",
+      "Don't put a second filled action beside the one action on the band; secondary controls there are outlined.",
+      "Don't use uppercase, letter-spaced labels or small headings above headings.",
+      "Don't use green for anything a platform has not confirmed, or red for anything that is not a failure or a refusal.",
+      "Don't load a font, script or image from the network; Source Sans 3 is bundled."
+    ]
+  }
+}

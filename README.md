@@ -13,7 +13,7 @@
   <a href="https://github.com/Muntajir11/sixcut/releases/latest"><b>Download for Windows, macOS or Linux</b></a>
 </p>
 
-![Sixcut: one video on the left, the six places it goes on the right](docs/img/post.png)
+![Sixcut: the video on the left, where it goes on the right, and one band that posts](docs/img/post.png)
 
 ## What it does
 
@@ -33,6 +33,8 @@ You give it one video. It makes the six posts you would otherwise make by hand, 
   your own picture), plus different text per platform if you want it.
 - **Posts now or on a schedule**, all at once or one platform after another.
 - **Tells you when each post is really live**, by asking the platform, and shows you the link.
+- **Keeps going when the window is closed.** On Windows it sits near the clock, tells you when a post
+  goes live or fails, and can start with Windows.
 
 ## Is it safe to connect my accounts?
 
@@ -76,6 +78,9 @@ so there is nowhere else for your videos or sign-ins to go.
   [`meta.mjs`](src/platforms/meta.mjs) (the platforms), [`captions.mjs`](src/captions.mjs) (the
   one-time model download) and [`suggest.mjs`](src/premium/suggest.mjs) (Sixcut Pro suggestions).
 - **No analytics, no telemetry, no update checks,** and no fonts or scripts loaded from the internet.
+- **Only you can use your copy.** The app's window holds a key that is made fresh at every start and
+  kept in your own user folder. Another person signed in to the same computer, or a web page you
+  visit, cannot reach it.
 
 The complete list of places Sixcut connects to:
 
@@ -130,10 +135,30 @@ keep that key on their servers and route your videos through them. Sixcut has no
 - **One-click connect** is built, and becomes available once the project's own apps have passed
   Google's and Meta's reviews. See [docs/ONE-CLICK.md](docs/ONE-CLICK.md).
 
+## Built to be left running
+
+Posting for you is only useful if it never does the wrong thing while you are not looking.
+
+![After posting: each place shows when its platform has confirmed the post, and what needs you comes first](docs/img/track.png)
+
+- **It never posts twice.** Asking again skips what is already queued, uploading or live. A post you
+  cancelled stays cancelled.
+- **It never posts late by surprise.** If the computer was off or asleep at the time, the post is held
+  and you are asked, instead of going out hours later.
+- **No internet for a moment is not a failure.** A post that could not reach the platform waits and
+  tries again a few times before it asks for you.
+- **A post goes to the account it was queued for.** If you reconnect as a different channel or Page,
+  what was already waiting is held rather than sent to the new one.
+- **Your library is backed up.** Every save keeps the one before it, and one copy a day is kept for
+  a week. A library file that cannot be read stops the app instead of being replaced by an empty one.
+- **It tidies up.** Settings shows how much disk Sixcut is using and can remove rendered files that
+  are already posted. Your original videos are never changed, moved or deleted.
+
 ## What Sixcut does not do
 
 - **Scheduled posts go out only while Sixcut is running** and the computer is awake. There is no
-  server to send them for you. That is the trade for keeping everything on your machine.
+  server to send them for you. That is the trade for keeping everything on your machine. Closing the
+  window does not stop it on Windows; on macOS and Linux it runs until you choose Quit in Settings.
 - **It does not pick "viral moments".** It finds where you start and stop talking and proposes
   clips; you decide.
 - **It is new.** YouTube posting has been tested on a real channel. Facebook and Instagram posting
@@ -158,7 +183,7 @@ Licence keys are checked on your computer; there is no licence server.
 ## For developers
 
 ```
-node server.mjs    # run it: opens http://localhost:4780
+node server.mjs    # run it: opens the app in your browser
 node --test        # the tests
 ```
 
@@ -172,6 +197,8 @@ has no npm dependencies; `npm install` only adds the optional Claude SDK that Si
   downloads are built by GitHub Actions when a release is published.
 - Environment variables: `PORT` (default 4780), `SIXCUT_DATA` (data folder), `SIXCUT_NO_OPEN=1`,
   `FFMPEG_PATH`, `FFPROBE_PATH`, `WHISPER_CLI`.
+- The local server only answers its own window. To call it from a script, send the key from the
+  `session` file in the data folder as an `X-Sixcut-Key` header.
 - [brand/](brand/): the mark, colours and type.
 
 ## Licence
@@ -179,5 +206,5 @@ has no npm dependencies; `npm install` only adds the optional Claude SDK that Si
 [AGPL-3.0](LICENSE). Use it, change it and share it freely. If you run a changed version as a
 service for other people, share your changes under the same licence.
 
-Bundled fonts: Figtree and Bricolage Grotesque, both under the SIL Open Font License.
+Bundled font: Source Sans 3, under the SIL Open Font License.
 Interface design informed by [unslop](https://x.com/heydamir) by Damir Sokolovsky, CC BY 4.0.

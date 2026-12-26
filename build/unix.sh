@@ -67,13 +67,18 @@ launcher() { cat <<'LAUNCH'
 here="$(cd "$(dirname "$0")" && pwd)"
 APP_DIR_LINE
 url="http://localhost:4780"
-if ! curl -s -o /dev/null "$url/api/state"; then
+# Asked with the bundled engine itself, so nothing else (curl) has to be installed.
+alive() { "$app/sixcut-engine" -e "fetch('$url/api/ping').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"; }
+if ! alive; then
   mkdir -p "$SIXCUT_DATA"
   cd "$app"
+  # The engine keeps its own log file in the data folder.
   SIXCUT_DATA="$SIXCUT_DATA" FFMPEG_PATH="$app/ffmpeg" FFPROBE_PATH="$app/ffprobe" WHISPER_CLI="$app/whisper-cli" SIXCUT_NO_OPEN=1 \
-    nohup "$app/sixcut-engine" server.mjs >"$SIXCUT_DATA/sixcut.log" 2>&1 &
-  i=0; while [ $i -lt 60 ] && ! curl -s -o /dev/null "$url/api/state"; do sleep 0.25; i=$((i+1)); done
+    nohup "$app/sixcut-engine" server.mjs >/dev/null 2>&1 &
+  i=0; while [ $i -lt 60 ] && ! alive; do sleep 0.25; i=$((i+1)); done
 fi
+# The key the engine wrote for this user; the window needs it once.
+url="$url/?k=$(cat "$SIXCUT_DATA/session" 2>/dev/null)"
 OPEN_LINES
 LAUNCH
 }
@@ -123,7 +128,7 @@ fi
 # Prove the bundle starts and answers before it is published.
 if [ "$target" = mac ]; then run="$dist/Sixcut.app/Contents/Resources/app"; else run="$app"; fi
 ( cd "$run" && SIXCUT_DATA="$tmp/data" SIXCUT_NO_OPEN=1 PORT=4799 FFMPEG_PATH="$run/ffmpeg" FFPROBE_PATH="$run/ffprobe" ./sixcut-engine server.mjs >"$tmp/run.log" 2>&1 & echo $! > "$tmp/pid" )
-ok=0; for i in $(seq 1 40); do if curl -s -o /dev/null http://localhost:4799/api/state; then ok=1; break; fi; sleep 0.25; done
+ok=0; for i in $(seq 1 40); do if curl -sf -o /dev/null http://localhost:4799/api/ping; then ok=1; break; fi; sleep 0.25; done
 kill "$(cat "$tmp/pid")" 2>/dev/null || true
 if [ "$ok" != 1 ]; then echo "The bundled app did not start:"; cat "$tmp/run.log"; exit 1; fi
 echo "Smoke test passed: the bundled engine started and answered."

@@ -38,7 +38,17 @@ Name: "{autodesktop}\Sixcut"; Filename: "{app}\Sixcut.exe"; Tasks: desktopicon
 Filename: "{app}\Sixcut.exe"; Description: "Start Sixcut"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "{sys}\taskkill.exe"; Parameters: "/f /im sixcut-engine.exe"; Flags: runhidden; RunOnceId: "StopEngine"
+Filename: "{sys}\taskkill.exe"; Parameters: "/f /im Sixcut.exe"; Flags: runhidden; RunOnceId: "StopTray"
+Filename: "{sys}\taskkill.exe"; Parameters: "/f /t /im sixcut-engine.exe"; Flags: runhidden; RunOnceId: "StopEngine"
+
+[Registry]
+; "Start with Windows", if it was switched on from the icon near the clock, goes away with the app.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "Sixcut"; Flags: dontcreatekey uninsdeletevalue
+
+[InstallDelete]
+; Files of an older version that the new one no longer has.
+Type: filesandordirs; Name: "{app}\public"
+Type: filesandordirs; Name: "{app}\src"
 
 [Code]
 // An update cannot replace files that are in use, so a running Sixcut is stopped first.
@@ -46,6 +56,9 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
 begin
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im sixcut-engine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  // The icon near the clock first, then the engine and any FFmpeg it started.
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im Sixcut.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /t /im sixcut-engine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Sleep(600);
   Result := '';
 end;

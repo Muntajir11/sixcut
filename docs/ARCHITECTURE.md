@@ -107,3 +107,44 @@ fair-play gate for people who want to support the project, not copy protection.
 - Watched folders are scanned at the top level only.
 - "Instagram video" is published as a Reel that also appears in the feed, which is how
   Instagram has treated all video since 2022.
+
+## Who may talk to the server
+
+The server listens on 127.0.0.1 only and checks the Host and Origin of every request. On top of that,
+`server.mjs` makes a random key at every start and writes it to `session` in the data folder. The
+launcher opens the window at `/?k=<key>`; the server answers with a cookie and a redirect, so the key
+leaves the address bar. Every other request needs the cookie or an `X-Sixcut-Key` header. Open
+without it: `/api/ping` (lets the launcher tell Sixcut from another program on the port) and the two
+OAuth callbacks, which arrive from the default browser and are protected by their `state` value. A
+page of Sixcut's own that opens in the default browser (the proof-of-posting report) gets a one-use
+ticket in its address. Responses carry `X-Frame-Options: DENY`, so no web page can frame the app.
+
+## Staying running
+
+`build/launcher.cs` (Windows) starts the engine, opens the window, and stays in the notification
+area. It asks `/api/notices` every few seconds and shows what `src/notices.mjs` has collected: a post
+confirmed live, a post that did not go out, a Facebook sign-in about to end. Its menu can open the
+window, switch "Start with Windows" on (a value under the user's Run key) and quit. It leaves when the
+engine has gone. macOS and Linux have no such icon yet; the engine runs until Quit is chosen in Settings.
+
+## What the queue refuses to do
+
+All in `src/pipeline.mjs`:
+
+- `createPosts` never makes a second post for the same video, place and clip, and only revives a
+  cancelled or failed one when it is asked for by name.
+- `nextUpload` holds a post that is more than six hours past the time it was asked for, whether that
+  time was "now" or a date.
+- A post that could not reach the platform at all (`isOffline` in `src/platforms/net.mjs`) and had
+  sent nothing goes back in the queue with a growing wait, five times, before it is marked failed.
+- Each post records the channel, Page or Instagram account it was queued for; `publish` refuses if
+  the connected account is a different one.
+- A render that a waiting post needs is done before any other reading or rendering.
+
+## The library file
+
+`src/store.mjs` writes `db.json` by writing a temporary file and renaming it, keeping the previous
+save as `db.json.bak`, and copies the file to `backups/db-YYYY-MM-DD.json` once a day (seven kept).
+If `db.json` exists but cannot be read and the `.bak` cannot either, the app logs why and exits
+without saving anything. `src/storage.mjs` reports disk use, removes rendered files no waiting post
+needs, and sweeps leftovers at start.

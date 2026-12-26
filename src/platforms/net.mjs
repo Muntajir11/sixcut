@@ -3,6 +3,15 @@ import fs from 'node:fs';
 import https from 'node:https';
 import { record } from '../privacy.mjs';
 
+/** True when the request never reached the platform: no internet, a sleeping network card, DNS not up yet. */
+export function isOffline(e) {
+  for (let err = e; err; err = err.cause) {
+    if (['ENOTFOUND', 'EAI_AGAIN', 'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'ENETUNREACH', 'ENETDOWN', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET'].includes(err.code)) return true;
+    if (err.message === 'fetch failed') return true;
+  }
+  return false;
+}
+
 /** Send a file as the raw request body, streaming from disk, and return the parsed response. */
 export function sendFile(url, file, { method = 'POST', headers = {}, onProgress } = {}) {
   return new Promise((resolve, reject) => {
@@ -18,11 +27,13 @@ export function sendFile(url, file, { method = 'POST', headers = {}, onProgress 
         reject(new Error(json?.error?.message || json?.debug_info?.message || `Upload failed (HTTP ${res.statusCode}): ${body.slice(0, 300)}`));
       });
     });
-    req.on('error', reject);
+    // What was sent before a failure still left this computer, so it is still written in the privacy log.
+    req.on('error', (e) => { if (sent) record(url, sent); stream.destroy(); reject(e); });
     // A connection that goes silent must fail, or it would block every later upload.
     req.setTimeout(600_000, () => req.destroy(new Error('The upload stalled: nothing from the platform for ten minutes.')));
     let sent = 0;
-    fs.createReadStream(file)
+    const stream = fs.createReadStream(file);
+    stream
       .on('data', (chunk) => { sent += chunk.length; onProgress?.(sent / size); })
       .on('error', (e) => req.destroy(e))
       .pipe(req);
@@ -33,6 +44,8 @@ export function sendFile(url, file, { method = 'POST', headers = {}, onProgress 
 export async function api(url, init) {
   record(url, typeof init?.body === 'string' ? Buffer.byteLength(init.body) : 0);
   const res = await fetch(url, init);
+  // A redirect to another host is a connection too, and belongs in the privacy log.
+  if (res.redirected && new URL(res.url).host !== new URL(url).host) record(res.url, 0);
   const text = await res.text();
   let json = null;
   try { json = JSON.parse(text); } catch { /* not JSON */ }

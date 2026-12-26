@@ -22,14 +22,17 @@ jobs:
         include:
           - os: macos-latest
             target: mac
-          - os: ubuntu-latest
+          # An older Ubuntu, so the bundled programs also start on systems that are a few years old.
+          - os: ubuntu-22.04
             target: linux
     runs-on: ${{ matrix.os }}
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
-      # A release builds its own tag. A run started by hand builds the main branch.
+      # Always build the tag the downloads are attached to.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24

@@ -28,6 +28,11 @@ console.log(fs.existsSync(path.join(app, 'oauth-client.json'))
 // The engine is Node.js under its own name, so stopping Sixcut never stops another Node program.
 fs.copyFileSync(process.execPath, path.join(app, 'sixcut-engine.exe'));
 for (const tool of ['ffmpeg', 'ffprobe']) fs.copyFileSync(where(tool), path.join(app, `${tool}.exe`));
+// The FFmpeg that gets bundled must be able to do everything Sixcut asks of it.
+const filters = execFileSync(path.join(app, 'ffmpeg.exe'), ['-hide_banner', '-filters'], { encoding: 'utf8' });
+for (const filter of ['whisper', 'subtitles', 'loudnorm', 'boxblur']) {
+  if (!new RegExp(`\\s${filter}\\s`).test(filters)) throw new Error(`The FFmpeg on PATH has no "${filter}" filter. Install a full build of FFmpeg 8 or newer.`);
+}
 
 fs.writeFileSync(path.join(app, 'THIRD-PARTY.txt'), [
   'Sixcut includes these programs, unchanged:',
@@ -61,7 +66,7 @@ run('powershell', ['-NoProfile', '-Command', `
 
 // A small native launcher, built with the C# compiler that ships with Windows.
 const csc = path.join(process.env.WINDIR, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
-run(csc, ['/nologo', '/target:winexe', '/optimize', `/win32icon:${ico}`, `/out:${path.join(app, 'Sixcut.exe')}`, path.join(root, 'build', 'launcher.cs')]);
+run(csc, ['/nologo', '/target:winexe', '/optimize', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', `/win32icon:${ico}`, `/out:${path.join(app, 'Sixcut.exe')}`, path.join(root, 'build', 'launcher.cs')]);
 
 const iscc = [process.env.ISCC, path.join(process.env.LOCALAPPDATA, 'Programs', 'Inno Setup 6', 'ISCC.exe'),
   path.join(process.env['ProgramFiles(x86)'], 'Inno Setup 6', 'ISCC.exe')].find((p) => p && fs.existsSync(p));
